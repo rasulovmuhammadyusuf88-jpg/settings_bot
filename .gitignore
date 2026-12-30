@@ -3,3 +3,8 @@ logs/
 *.db
 __pycache__/
 .venv/
+
+.env
+generated_videos/
+*.mp4
+*.mp3

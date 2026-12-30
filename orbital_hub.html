@@ -1,0 +1,1719 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Tejam AI — Orbital Neural Command Center (28 Agent)</title>
+<style>
+  :root {
+    --bg-deep: #0b0916;
+    --bg-mid: #1a1333;
+    --bg-glow: #3b2a5e;
+    --glass: rgba(20, 16, 36, 0.76);
+    --glass-strong: rgba(16, 12, 30, 0.90);
+    --border: rgba(216, 198, 255, 0.16);
+    --border-bright: rgba(216, 198, 255, 0.36);
+    --text: #f5f2ff;
+    --muted: #b6abcf;
+    --emerald: #4ade80;
+    --cyan: #38bdf8;
+    --violet: #a78bfa;
+    --pink: #fb7185;
+    --amber: #fbbf24;
+    --yellow: #facc15;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    font-family: var(--font);
+    color: var(--text);
+    background: var(--bg-deep);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Atmospheric cosmic + warm horizon backdrop inspired by the reference HUD */
+  .backdrop {
+    position: fixed; inset: 0; z-index: 0;
+    background:
+      radial-gradient(ellipse 68% 58% at 50% 48%, rgba(114, 82, 168, 0.42) 0%, rgba(45, 31, 78, 0.35) 45%, rgba(11, 9, 22, 0.96) 100%),
+      radial-gradient(ellipse 55% 28% at 50% 96%, rgba(217, 132, 74, 0.24) 0%, rgba(92, 54, 48, 0.12) 48%, transparent 80%),
+      radial-gradient(ellipse 40% 30% at 15% 18%, rgba(56, 189, 248, 0.12) 0%, transparent 70%),
+      radial-gradient(ellipse 35% 30% at 86% 22%, rgba(251, 113, 133, 0.12) 0%, transparent 70%),
+      linear-gradient(180deg, #16112b 0%, #24193f 52%, #191224 100%);
+  }
+  .backdrop-grid {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0.24;
+    background-image: radial-gradient(rgba(255,255,255,0.22) 1px, transparent 1px);
+    background-size: 46px 46px;
+    mask-image: radial-gradient(ellipse 75% 75% at 50% 50%, black 35%, transparent 100%);
+  }
+
+  /* Top HUD bar */
+  .topbar {
+    position: fixed; top: 12px; left: 14px; right: 14px; z-index: 40;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    pointer-events: none;
+  }
+  .topbar > * { pointer-events: auto; }
+  .pill-group {
+    display: flex; align-items: center; gap: 6px;
+    background: var(--glass);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 5px 8px;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.35);
+  }
+  .brand {
+    display: flex; align-items: center; gap: 8px; padding: 2px 10px 2px 4px;
+    font-weight: 700; font-size: 13px; letter-spacing: 0.02em;
+  }
+  .brand-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--emerald);
+    box-shadow: 0 0 12px var(--emerald);
+    animation: pulseDot 2s ease-in-out infinite;
+  }
+  @keyframes pulseDot {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.25); opacity: 0.65; }
+  }
+  .proj-select {
+    background: rgba(255,255,255,0.06);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    outline: none;
+    cursor: pointer;
+  }
+  .proj-select option { background: #17122b; color: #fff; }
+  .hud-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(255,255,255,0.06);
+    color: var(--text);
+    border: 1px solid transparent;
+    border-radius: 999px;
+    padding: 6px 11px;
+    font-size: 12px; font-weight: 600;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    white-space: nowrap;
+  }
+  .hud-btn:hover { background: rgba(255,255,255,0.13); border-color: var(--border); }
+  .hud-btn.active {
+    background: rgba(74, 222, 128, 0.16);
+    border-color: rgba(74, 222, 128, 0.5);
+    color: #bbf7d0;
+  }
+  .hud-btn.warn-active {
+    background: rgba(251, 191, 36, 0.16);
+    border-color: rgba(251, 191, 36, 0.5);
+    color: #fde68a;
+  }
+  .count-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 18px; height: 18px; padding: 0 5px;
+    border-radius: 999px;
+    font-size: 10px; font-weight: 700;
+    background: var(--pink); color: #160a10;
+  }
+  .count-badge.green { background: var(--emerald); color: #052010; }
+
+  /* Center Status Caption (like reference "Android ilovasi" / "Ultronda nosozlik") */
+  .status-banner {
+    position: fixed; top: 64px; left: 50%; transform: translateX(-50%);
+    z-index: 30;
+    pointer-events: none;
+    background: rgba(12, 10, 22, 0.72);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 14px;
+    padding: 6px 16px;
+    font-size: 13px; font-weight: 700;
+    color: #a7f3d0;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.38);
+    text-align: center;
+    max-width: min(90vw, 520px);
+    transition: all 0.25s ease;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .status-banner.alert { color: #fecdd3; border-color: rgba(251,113,133,0.45); }
+  .status-banner.talking { color: #fde68a; border-color: rgba(251,191,36,0.4); }
+
+  /* Main SVG Orbital Neural Stage */
+  #stage-wrap {
+    position: fixed; inset: 0; z-index: 10;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  #orbital-svg {
+    width: 100%; height: 100%;
+    user-select: none;
+  }
+
+  /* Animated SVG elements */
+  .orbit-ring { fill: none; stroke: rgba(255, 255, 255, 0.16); stroke-width: 1; }
+  .orbit-ring-inner { fill: none; stroke: rgba(255, 255, 255, 0.11); stroke-width: 1; stroke-dasharray: 4 7; }
+  .dendrite { fill: none; stroke: rgba(255, 255, 255, 0.34); stroke-width: 0.9; stroke-linecap: round; transition: stroke 0.25s, opacity 0.25s; }
+  .link-line { fill: none; stroke: rgba(255, 255, 255, 0.16); stroke-width: 1.1; transition: all 0.25s ease; }
+  .link-line.hot { stroke-width: 2.2; opacity: 1; filter: drop-shadow(0 0 6px currentColor); }
+
+  .sector-label {
+    font-size: 11px; font-weight: 700; fill: #f5f2ff;
+    letter-spacing: 0.02em;
+  }
+  .sector-sub {
+    font-size: 9.5px; font-weight: 500; fill: rgba(232, 224, 255, 0.72);
+  }
+  .node-label {
+    font-size: 10px; font-weight: 600; fill: rgba(248, 245, 255, 0.92);
+    text-anchor: middle;
+    paint-order: stroke;
+    stroke: rgba(11, 9, 22, 0.85);
+    stroke-width: 3px;
+    stroke-linejoin: round;
+    pointer-events: none;
+  }
+  .agent-node { cursor: pointer; transition: transform 0.22s ease; }
+  .agent-node:hover .node-body-group { transform: scale(1.13); }
+  .node-body-group { transform-box: fill-box; transform-origin: center; transition: transform 0.22s ease; }
+
+  .rotate-slow {
+    transform-box: fill-box; transform-origin: center;
+    animation: spinSlow 24s linear infinite;
+  }
+  @keyframes spinSlow { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  .rotate-rev {
+    transform-box: fill-box; transform-origin: center;
+    animation: spinRev 18s linear infinite;
+  }
+  @keyframes spinRev { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+
+  .alert-pulse {
+    transform-box: fill-box; transform-origin: center;
+    animation: alertRing 1.5s ease-in-out infinite;
+  }
+  @keyframes alertRing {
+    0%, 100% { transform: scale(1); opacity: 0.9; }
+    50% { transform: scale(1.18); opacity: 0.35; }
+  }
+  .talk-pulse {
+    transform-box: fill-box; transform-origin: center;
+    animation: talkRing 1.1s ease-in-out infinite;
+  }
+  @keyframes talkRing {
+    0%, 100% { transform: scale(1); opacity: 0.85; }
+    50% { transform: scale(1.22); opacity: 0.22; }
+  }
+
+  .blink-eye {
+    transform-box: fill-box; transform-origin: center;
+    animation: eyeBlink 4.8s infinite;
+  }
+  @keyframes eyeBlink {
+    0%, 92%, 100% { transform: scaleY(1); }
+    95% { transform: scaleY(0.12); }
+  }
+
+  /* Floating HTML Speech Bubbles above agents */
+  #bubble-layer {
+    position: fixed; inset: 0; z-index: 25; pointer-events: none; overflow: hidden;
+  }
+  .speech-bubble {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    background: rgba(16, 13, 30, 0.92);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.22);
+    border-radius: 12px;
+    padding: 5px 10px;
+    font-size: 11px; font-weight: 600;
+    color: #fff;
+    max-width: 210px;
+    line-height: 1.3;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    animation: bubblePop 0.22s ease-out;
+    white-space: normal;
+    text-align: center;
+  }
+  .speech-bubble::after {
+    content: ""; position: absolute; left: 50%; bottom: -5px;
+    transform: translateX(-50%) rotate(45deg);
+    width: 8px; height: 8px;
+    background: rgba(16, 13, 30, 0.92);
+    border-right: 1px solid rgba(255,255,255,0.22);
+    border-bottom: 1px solid rgba(255,255,255,0.22);
+  }
+  .speech-bubble.alert { border-color: rgba(251,113,133,0.65); color: #fecdd3; }
+  .speech-bubble.done { border-color: rgba(74,222,128,0.65); color: #bbf7d0; }
+  .speech-bubble.gen { border-color: rgba(251,191,36,0.65); color: #fde68a; }
+  @keyframes bubblePop {
+    from { opacity: 0; transform: translate(-50%, -88%) scale(0.9); }
+    to { opacity: 1; transform: translate(-50%, -100%) scale(1); }
+  }
+
+  /* Floating Glass Inspector Card (like the Ultron popup card in screenshot) */
+  #inspector-card {
+    position: fixed; right: 20px; top: 108px; z-index: 45;
+    width: 300px; max-width: calc(100vw - 28px);
+    background: linear-gradient(155deg, rgba(44, 34, 68, 0.88), rgba(20, 15, 36, 0.92));
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(235, 224, 255, 0.28);
+    border-radius: 18px;
+    padding: 15px 16px;
+    box-shadow: 0 20px 55px rgba(0, 0, 0, 0.55);
+    display: none;
+    animation: cardIn 0.2s ease-out;
+  }
+  #inspector-card.open { display: block; }
+  @keyframes cardIn {
+    from { opacity: 0; transform: translateY(8px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .insp-head {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 12px; color: var(--muted); margin-bottom: 10px;
+  }
+  .insp-dot-name { display: flex; align-items: center; gap: 7px; font-weight: 700; color: #fff; }
+  .insp-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--emerald); }
+  .insp-close {
+    background: rgba(255,255,255,0.08); border: none; color: #fff;
+    width: 24px; height: 24px; border-radius: 50%; cursor: pointer; font-size: 13px;
+  }
+  .insp-title { font-size: 16px; font-weight: 700; line-height: 1.28; margin-bottom: 10px; }
+  .progress-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .progress-track {
+    flex: 1; height: 5px; border-radius: 999px; background: rgba(255,255,255,0.12); overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%; border-radius: 999px; background: linear-gradient(90deg, #fb7185, #fde68a);
+    transition: width 0.35s ease;
+  }
+  .progress-fill.green { background: linear-gradient(90deg, #34d399, #38bdf8); }
+  .progress-pct { font-size: 12px; font-weight: 700; min-width: 34px; text-align: right; }
+  .insp-meta { font-size: 12px; color: #e2d9f7; line-height: 1.45; margin-bottom: 8px; }
+  .insp-sub { font-size: 11px; color: var(--muted); line-height: 1.45; margin-bottom: 12px; }
+  .insp-actions { display: flex; gap: 7px; flex-wrap: wrap; }
+  .insp-btn {
+    flex: 1; min-width: 82px;
+    padding: 7px 10px; border-radius: 10px;
+    border: 1px solid var(--border);
+    background: rgba(255,255,255,0.08);
+    color: #fff; font-size: 11.5px; font-weight: 600;
+    cursor: pointer; transition: all 0.16s;
+  }
+  .insp-btn:hover { background: rgba(255,255,255,0.16); }
+  .insp-btn.primary { background: rgba(74,222,128,0.2); border-color: rgba(74,222,128,0.5); color: #bbf7d0; }
+  .insp-btn.danger { background: rgba(251,113,133,0.18); border-color: rgba(251,113,133,0.5); color: #fecdd3; }
+
+  /* Side Drawers: Live Inter-Agent Chat Log & Generated Outputs */
+  .side-drawer {
+    position: fixed; top: 64px; bottom: 112px; z-index: 50;
+    width: 360px; max-width: calc(100vw - 24px);
+    background: var(--glass-strong);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid var(--border-bright);
+    border-radius: 20px;
+    display: flex; flex-direction: column;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+    transform: translateX(-112%);
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    overflow: hidden;
+  }
+  .side-drawer.left { left: 14px; }
+  .side-drawer.right {
+    right: 14px;
+    width: 440px;
+    transform: translateX(112%);
+  }
+  .side-drawer.open { transform: translateX(0); }
+
+  .drawer-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 13px 15px;
+    border-bottom: 1px solid var(--border);
+    font-weight: 700; font-size: 13.5px;
+  }
+  .drawer-body {
+    flex: 1; overflow-y: auto; padding: 12px 14px;
+    display: flex; flex-direction: column; gap: 9px;
+  }
+  .drawer-body::-webkit-scrollbar { width: 5px; }
+  .drawer-body::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 99px; }
+
+  /* Live chat messages between agents */
+  .chat-msg {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.09);
+    border-left: 3px solid var(--cyan);
+    border-radius: 12px;
+    padding: 9px 11px;
+    font-size: 12px; line-height: 1.42;
+    animation: cardIn 0.2s ease-out;
+  }
+  .chat-msg.handoff { border-left-color: var(--emerald); }
+  .chat-msg.alert { border-left-color: var(--pink); background: rgba(251,113,133,0.08); }
+  .chat-msg.gen { border-left-color: var(--amber); background: rgba(251,191,36,0.07); }
+  .chat-msg.user { border-left-color: var(--violet); background: rgba(167,139,250,0.12); }
+  .chat-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    margin-bottom: 4px; font-size: 10.5px;
+  }
+  .chat-route { font-weight: 700; color: #f5f2ff; }
+  .chat-tag {
+    padding: 1px 6px; border-radius: 999px;
+    font-size: 9px; font-weight: 800; letter-spacing: 0.04em;
+    background: rgba(255,255,255,0.12); color: #e2d9f7;
+  }
+  .chat-text { color: #e8e0fa; }
+  .chat-time { color: var(--muted); font-size: 10px; }
+
+  /* Generated Output Cards */
+  .gen-card {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 14px;
+    padding: 12px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .gen-card-head {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+  }
+  .gen-title { font-size: 13px; font-weight: 700; color: #fde68a; }
+  .gen-meta { font-size: 10.5px; color: var(--muted); }
+  .gen-pre {
+    background: rgba(8, 6, 18, 0.85);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 10px;
+    padding: 10px;
+    font-family: var(--mono);
+    font-size: 11px; line-height: 1.5;
+    color: #dbeafe;
+    max-height: 290px; overflow: auto;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .gen-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+  /* Bottom Voice + Command Dock (upgraded from screenshot's bottom bar) */
+  .bottom-dock {
+    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+    z-index: 45;
+    width: min(760px, calc(100vw - 24px));
+    display: flex; flex-direction: column; align-items: center; gap: 7px;
+  }
+  .quick-chips {
+    display: flex; gap: 6px; flex-wrap: wrap; justify-content: center;
+  }
+  .q-chip {
+    background: rgba(16, 13, 30, 0.72);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.16);
+    color: #e9e2fb;
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 11px; font-weight: 600;
+    cursor: pointer; transition: all 0.16s;
+  }
+  .q-chip:hover { background: rgba(167,139,250,0.22); border-color: rgba(167,139,250,0.55); transform: translateY(-1px); }
+
+  .cmd-shell {
+    width: 100%;
+    background: rgba(14, 11, 26, 0.88);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(235, 224, 255, 0.24);
+    border-radius: 18px;
+    padding: 7px 9px;
+    display: flex; align-items: center; gap: 7px;
+    box-shadow: 0 18px 46px rgba(0,0,0,0.55);
+  }
+  .cmd-input {
+    flex: 1; min-width: 120px;
+    background: transparent; border: none; outline: none;
+    color: #fff; font-size: 13px; padding: 6px 8px;
+  }
+  .cmd-input::placeholder { color: rgba(210, 198, 238, 0.62); }
+  .dock-btn {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 7px 11px; border-radius: 11px;
+    border: 1px solid rgba(255,255,255,0.12);
+    background: rgba(255,255,255,0.06);
+    color: #f5f2ff; font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: all 0.16s; white-space: nowrap;
+  }
+  .dock-btn:hover { background: rgba(255,255,255,0.14); }
+  .dock-btn.send {
+    background: linear-gradient(135deg, #22c55e, #06b6d4);
+    border-color: transparent;
+    color: #041910; font-weight: 700;
+  }
+  .dock-btn.mic-on {
+    background: rgba(251, 113, 133, 0.25);
+    border-color: rgba(251, 113, 133, 0.7);
+    color: #fecdd3;
+    animation: pulseDot 1.2s infinite;
+  }
+  .dock-btn.stop { background: rgba(251, 113, 133, 0.14); color: #fecdd3; }
+
+  /* Settings / API Modal */
+  .modal-bg {
+    position: fixed; inset: 0; z-index: 80;
+    background: rgba(6, 4, 14, 0.72);
+    backdrop-filter: blur(8px);
+    display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-bg.open { display: flex; }
+  .modal-box {
+    width: 100%; max-width: 440px;
+    background: #17122a;
+    border: 1px solid var(--border-bright);
+    border-radius: 20px; padding: 18px 20px;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+  }
+  .modal-box h3 { font-size: 16px; margin-bottom: 6px; }
+  .modal-box p { font-size: 12px; color: var(--muted); line-height: 1.5; margin-bottom: 12px; }
+  .modal-input {
+    width: 100%; padding: 9px 12px; border-radius: 10px;
+    background: rgba(255,255,255,0.06); border: 1px solid var(--border);
+    color: #fff; font-size: 12.5px; margin-bottom: 10px; outline: none;
+  }
+
+  /* Responsive */
+  @media (max-width: 720px) {
+    .topbar { flex-wrap: wrap; }
+    .brand span { display: none; }
+    .quick-chips { display: none; }
+    .side-drawer { width: calc(100vw - 20px); left: 10px !important; right: 10px !important; }
+    .dock-btn span.lbl { display: none; }
+    #inspector-card { right: 12px; left: 12px; width: auto; top: auto; bottom: 86px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="backdrop"></div>
+<div class="backdrop-grid"></div>
+
+<!-- Top HUD -->
+<div class="topbar">
+  <div class="pill-group">
+    <div class="brand">
+      <div class="brand-dot" id="live-dot"></div>
+      <span>TEJAM AI • 28 AGENT</span>
+    </div>
+    <select id="project-select" class="proj-select" aria-label="Loyiha tanlash">
+      <option value="Tejam">Tejam (Asosiy)</option>
+      <option value="BarakaBox">BarakaBox</option>
+      <option value="3D Muzey">3D Muzey (1991–2026)</option>
+      <option value="Settings Bot">Settings Bot</option>
+      <option value="Media Studio">Reklama Video Studio</option>
+      <option value="Yangi loyiha">+ Yangi loyiha</option>
+    </select>
+  </div>
+
+  <div class="pill-group">
+    <button class="hud-btn active" id="btn-chat" onclick="toggleDrawer('left')">
+      💬 Jonli suhbat <span class="count-badge green" id="chat-count">0</span>
+    </button>
+    <button class="hud-btn" id="btn-gen" onclick="toggleDrawer('right')">
+      ✨ Natijalar <span class="count-badge" id="gen-count" style="background:#fbbf24;color:#241502;">0</span>
+    </button>
+    <button class="hud-btn active" id="btn-auto" onclick="toggleAutoChatter()">
+      🔄 Avto: ON
+    </button>
+    <button class="hud-btn" id="btn-view" onclick="toggleDensity()">
+      👁 28 ta
+    </button>
+    <button class="hud-btn" onclick="openApiModal()" title="API / Ulanish sozlamalari">
+      ⚙️
+    </button>
+  </div>
+</div>
+
+<!-- Dynamic Top Status Caption -->
+<div class="status-banner" id="status-banner">Maestro tinglayapti — 28 ta agent aloqada</div>
+
+<!-- Main Interactive Orbital SVG Stage -->
+<div id="stage-wrap">
+  <svg id="orbital-svg" viewBox="-600 -380 1200 760" preserveAspectRatio="xMidYMid meet">
+    <defs>
+      <filter id="glow-soft" x="-40%" y="-40%" width="180%" height="180%">
+        <feGaussianBlur stdDeviation="4" result="blur" />
+        <feMerge>
+          <feMergeNode in="blur" />
+          <feMergeNode in="SourceGraphic" />
+        </feMerge>
+      </filter>
+      <filter id="glow-strong" x="-60%" y="-60%" width="220%" height="220%">
+        <feGaussianBlur stdDeviation="7" result="blur" />
+        <feMerge>
+          <feMergeNode in="blur" />
+          <feMergeNode in="SourceGraphic" />
+        </feMerge>
+      </filter>
+      <radialGradient id="maestro-halo" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#4ade80" stop-opacity="0.32" />
+        <stop offset="65%" stop-color="#4ade80" stop-opacity="0.06" />
+        <stop offset="100%" stop-color="#4ade80" stop-opacity="0" />
+      </radialGradient>
+    </defs>
+
+    <!-- Orbital Geometry Layer -->
+    <g id="layer-orbits"></g>
+    <!-- Inter-agent Neural Links Layer -->
+    <g id="layer-links"></g>
+    <!-- Flying Energy Packets Layer -->
+    <g id="layer-packets"></g>
+    <!-- Outer Dendrites Layer -->
+    <g id="layer-dendrites"></g>
+    <!-- Sector Arc Labels -->
+    <g id="layer-sectors"></g>
+    <!-- Robot Agent Nodes Layer -->
+    <g id="layer-nodes"></g>
+  </svg>
+</div>
+
+<!-- Floating Speech Bubbles Layer -->
+<div id="bubble-layer"></div>
+
+<!-- Floating Glass Inspector Card (Ultron-style enhanced) -->
+<div id="inspector-card">
+  <div class="insp-head">
+    <div class="insp-dot-name">
+      <span class="insp-dot" id="insp-dot"></span>
+      <span id="insp-name">Agent</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <span id="insp-time">Hozir</span>
+      <button class="insp-close" onclick="closeInspector()">×</button>
+    </div>
+  </div>
+  <div class="insp-title" id="insp-title">Tayyor</div>
+  <div class="progress-row">
+    <div class="progress-track">
+      <div class="progress-fill" id="insp-bar" style="width: 100%;"></div>
+    </div>
+    <div class="progress-pct" id="insp-pct">100%</div>
+  </div>
+  <div class="insp-meta" id="insp-meta">—</div>
+  <div class="insp-sub" id="insp-sub">O'zi kuzatadi • Tasdiqlash kerak bo'lsa xabar beradi</div>
+  <div class="insp-actions">
+    <button class="insp-btn primary" onclick="triggerAgentAction('retry')">↻ Qayta urinish</button>
+    <button class="insp-btn" onclick="triggerAgentAction('ping')">💬 Xabar berish</button>
+    <button class="insp-btn danger" onclick="triggerAgentAction('task')">⚡ Vazifa</button>
+  </div>
+</div>
+
+<!-- Left Drawer: Live Inter-Agent Conversation -->
+<aside class="side-drawer left open" id="drawer-left">
+  <div class="drawer-head">
+    <span>💬 Agentlararo jonli muloqot</span>
+    <div style="display:flex;gap:6px;">
+      <button class="hud-btn" style="padding:3px 8px;font-size:10.5px;" onclick="clearChat()">Tozalash</button>
+      <button class="insp-close" onclick="toggleDrawer('left')">×</button>
+    </div>
+  </div>
+  <div class="drawer-body" id="chat-feed"></div>
+</aside>
+
+<!-- Right Drawer: Generated Artifacts & Outputs -->
+<aside class="side-drawer right" id="drawer-right">
+  <div class="drawer-head">
+    <span>✨ Yaratilgan natijalar (Generate)</span>
+    <button class="insp-close" onclick="toggleDrawer('right')">×</button>
+  </div>
+  <div class="drawer-body" id="gen-feed">
+    <div style="color:var(--muted);font-size:12px;line-height:1.55;text-align:center;padding:30px 12px;">
+      Pastdan <b>Maestro</b>ga istalgan buyruq yozing — masalan:<br><br>
+      <i>"Tejam uchun 10 ta o'zbekcha reklama video ssenariysi yarat"</i><br>yoki<br>
+      <i>"Payme/Click to'lov xavfsizligi kodi yoz"</i><br><br>
+      Agentlar o'zaro kelishib, tayyor fayl/kodni shu yerga chiqaradi.
+    </div>
+  </div>
+</aside>
+
+<!-- Bottom Voice + Text Command Dock -->
+<div class="bottom-dock">
+  <div class="quick-chips">
+    <button class="q-chip" onclick="sendPreset('Tejam uchun 10 ta o\'zbekcha reklama Reels ssenariysi yarat')">🎬 10 ta reklama video</button>
+    <button class="q-chip" onclick="sendPreset('Payme va Click karta to\'lov xavfsizligini tekshir va kod yoz')">💳 Payme xavfsizlik</button>
+    <button class="q-chip" onclick="sendPreset('8D animatsiyali zamonaviy landing sayt HTML kodi yarat')">🌐 8D sayt generate</button>
+    <button class="q-chip" onclick="sendPreset('Play Market va PWA talablarini tekshirib checklist yarat')">📱 Play Market audit</button>
+    <button class="q-chip" onclick="sendPreset('Telegram bot uchun yangi handler kodi yarat')">🤖 Telegram bot</button>
+    <button class="q-chip" onclick="sendPreset('Xotira yetmagan xatoni topib o\'zi tuzatsin')">🔧 Xato tuzatish</button>
+  </div>
+  <div class="cmd-shell">
+    <button class="dock-btn" id="btn-mic" onclick="toggleMic()" title="Ovozli buyruq">
+      🎙 <span class="lbl">Mikrofon</span>
+    </button>
+    <input
+      id="cmd-input"
+      class="cmd-input"
+      type="text"
+      placeholder="Maestroga buyruq yozing... (masalan: sayt, video, Payme, bot, kod)"
+      onkeydown="if(event.key==='Enter') handleUserCommand()"
+    />
+    <button class="dock-btn stop" onclick="stopAllSim()" title="Faol jarayonlarni to'xtatish">
+      ⏸ <span class="lbl">To'xtatish</span>
+    </button>
+    <button class="dock-btn send" onclick="handleUserCommand()">
+      🚀 <span class="lbl">Yuborish</span>
+    </button>
+  </div>
+</div>
+
+<!-- Optional API Key / Connection Settings Modal -->
+<div class="modal-bg" id="api-modal">
+  <div class="modal-box">
+    <h3>⚙️ Ulanish va AI rejimi</h3>
+    <p>
+      Hozir bu oyna <b>Lokal Studio Simulyatsiya</b> rejimida ishlaydi: 28 ta agentning jonli muloqoti, animatsion nurlari va tayyor kod/ssenariy generatorlari internetsiz ham ishlaydi.<br><br>
+      Agar ushbu faylni kompyuteringizda ochib, haqiqiy <b>Gemini API</b> ga ulamoqchi bo'lsangiz, kalitingizni pastga kiriting (kalit faqat brauzer xotirasida qoladi):
+    </p>
+    <input id="api-key-input" class="modal-input" type="password" placeholder="AIza... (ixtiyoriy Gemini API key)" />
+    <input id="api-model-input" class="modal-input" type="text" value="gemini-3.5-flash-lite" />
+    <div style="display:flex;gap:8px;justify-content:flex-end;">
+      <button class="insp-btn" onclick="clearApiKey()">Lokal rejim</button>
+      <button class="insp-btn" onclick="closeApiModal()">Yopish</button>
+      <button class="insp-btn primary" onclick="saveApiKey()">Saqlash</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ======================== DATA: 28 AGENTS ========================
+const SECTORS = {
+  security: { label: "Xavfsizlik & To'lov", color: "#fb7185", angleStart: -22, angleEnd: 52 },
+  dev:      { label: "Dasturlash & Baza",   color: "#38bdf8", angleStart: -115, angleEnd: -25 },
+  design:   { label: "Dizayn & 3D",         color: "#a78bfa", angleStart: 56, angleEnd: 122 },
+  video:    { label: "Video & Reklama",     color: "#fbbf24", angleStart: 126, angleEnd: 192 },
+  biz:      { label: "Xotira & Yordam",     color: "#34d399", angleStart: 196, angleEnd: 242 }
+};
+
+// All 28 real Tejam AI agents mapped onto 2 orbital rings around Maestro
+const AGENTS = [
+  // Center Boss
+  { id: "orchestrator", name: "Maestro", fullName: "Boss (Orchestrator)", dept: "biz", ring: 0, angle: 0, color: "#4ade80", eye: "#86efac", lead: true, file: "core/orchestrator.py", role: "O'zbekcha buyruqni tushunib, kerakli agentlarga taqsimlaydi va hammasini boshqaradi." },
+
+  // INNER ORBIT (11 core visible lead robots)
+  { id: "payment_sec",   name: "PayGuard",   fullName: "Payment Security Guard", dept: "security", ring: 1, angle: -8,   color: "#fb7185", eye: "#fecdd3", lead: true, file: "agents/payment_sec.py", role: "Karta to'lovlari xavfsizligi: webhook HMAC, idempotency, CVV/PIN saqlanmasligi." },
+  { id: "threat_auditor",name: "Ultron",     fullName: "Threat Auditor (OWASP)", dept: "security", ring: 1, angle: 28,   color: "#38bdf8", eye: "#bae6fd", lead: true, file: "agents/threat_auditor.py", role: "OWASP, RLS, token va server xavflarini bitta hisobotga jamlaydi." },
+  { id: "code_updater",  name: "Atom",       fullName: "CodeUpdater",            dept: "dev",      ring: 1, angle: -44,  color: "#60a5fa", eye: "#dbeafe", lead: true, file: "agents/code_updater.py", role: "Kutubxona versiyalari, xavfsiz yangilash va git log nazorati." },
+  { id: "github_hub",    name: "Trinity",    fullName: "GitHub Hub (6 loyiha)",  dept: "dev",      ring: 1, angle: -78,  color: "#38bdf8", eye: "#e0f2fe", lead: true, file: "agents/github_hub.py", role: "Barcha 6 ta repozitoriy bilan ishlaydi: PR, fayl o'qish va yangi repo." },
+  { id: "backend_api",   name: "Sonic",      fullName: "Backend & API",          dept: "dev",      ring: 1, angle: -112, color: "#facc15", eye: "#fef9c3", lead: true, file: "agents/backend_api.py", role: "API endpointlar, webhook qabul qilish va xatolarni ushlash." },
+  { id: "self_heal",     name: "Wall-E",     fullName: "Self-Heal (Auto PR)",    dept: "dev",      ring: 1, angle: -146, color: "#2dd4bf", eye: "#ccfbf1", lead: true, file: "agents/self_heal.py", role: "ai-fix branch ochib, xatolarni o'zi tuzatishga tayyor PR yaratadi." },
+  { id: "design_ux",     name: "Morpheus",   fullName: "Art Director & UI/UX",   dept: "design",   ring: 1, angle: 66,   color: "#a78bfa", eye: "#ede9fe", lead: true, file: "agents/design_ux.py", role: "Rang palitra, shrift, glassmorphism va UI dizayn tizimi." },
+  { id: "motion_3d",     name: "Skynet",     fullName: "3D & Motion Engineer",   dept: "design",   ring: 1, angle: 100,  color: "#c084fc", eye: "#f3e8ff", lead: true, file: "agents/motion_3d.py", role: "8D parallax, havoda suzuvchi kinetic matnlar va micro-animatsiyalar." },
+  { id: "video_script",  name: "Cortana",    fullName: "Video Ssenariy (10/kun)",dept: "video",    ring: 1, angle: 138,  color: "#f472b6", eye: "#fce7f3", lead: true, file: "agents/video_script.py", role: "Kuniga 10 ta 15-30s o'zbekcha Reels/Shorts ssenariysi tayyorlaydi." },
+  { id: "video_maker",   name: "Samantha",   fullName: "FFmpeg 9:16 Video",      dept: "video",    ring: 1, angle: 174,  color: "#fbbf24", eye: "#fef3c7", lead: true, file: "agents/video_pipeline.py", role: "Rasm, subtitr va o'zbekcha ovozni 1080x1920 videoga yig'adi." },
+  { id: "uzbek_support", name: "Alfred",     fullName: "Support & Analitika",    dept: "biz",      ring: 1, angle: 212,  color: "#e9d5a1", eye: "#fef9c3", lead: true, file: "agents/uzbek_support.py", role: "O'zbekcha FAQ javoblar, statistika va loyiha xotirasini yuritadi." },
+
+  // OUTER ORBIT (16 specialist agents)
+  { id: "sec_audit",          name: "SecAudit",   fullName: "SecAudit (Sekret)",      dept: "security", ring: 2, angle: -18,  color: "#22d3ee", eye: "#cffafe", lead: false, file: "agents/sec_audit.py", role: "Ochiq API kalitlar, .env, SQLi va CORS skaneri." },
+  { id: "netsec",             name: "NetSec",     fullName: "Tarmoq xavfsizligi",     dept: "security", ring: 2, angle: 4,    color: "#38bdf8", eye: "#e0f2fe", lead: false, file: "agents/netsec.py", role: "Server loglaridan shubhali IP va brute-force izlarini topadi." },
+  { id: "blue_remediator",    name: "BlueTeam",   fullName: "Blue Team Remediator",   dept: "security", ring: 2, angle: 25,   color: "#34d399", eye: "#d1fae5", lead: false, file: "agents/blue_remediator.py", role: "Zaifliklarni ustuvorlik bo'yicha tuzatish rejasiga aylantiradi." },
+  { id: "supabase_db",        name: "SupaDB",     fullName: "Supabase / DB (RLS)",    dept: "security", ring: 2, angle: 46,   color: "#06b6d4", eye: "#cffafe", lead: false, file: "agents/supabase_db.py", role: "PostgreSQL migratsiyalar va RLS policy auditi." },
+  { id: "frontend_ui",        name: "PixelUI",    fullName: "Frontend & UI",          dept: "design",   ring: 2, angle: 68,   color: "#818cf8", eye: "#e0e7ff", lead: false, file: "agents/frontend_ui.py", role: "Viewport, alt teglar va XSS xavfsizligi." },
+  { id: "speed_optimizer",    name: "Turbo",      fullName: "Speed Optimizer",        dept: "design",   ring: 2, angle: 90,   color: "#a78bfa", eye: "#ede9fe", lead: false, file: "agents/speed_optimizer.py", role: "Lazy-load, kesh va og'ir rasmlarni optimizatsiya qiladi." },
+  { id: "playstore_compliance",name: "PlayGuard", fullName: "Play Market & PWA",      dept: "design",   ring: 2, angle: 112,  color: "#c084fc", eye: "#f3e8ff", lead: false, file: "agents/playstore_compliance.py", role: "PWA manifest, Privacy Policy va Google Play talablarini tekshiradi." },
+  { id: "media_assets",       name: "MediaBot",   fullName: "Media & Asset",          dept: "video",    ring: 2, angle: 134,  color: "#fb923c", eye: "#ffedd5", lead: false, file: "agents/media_assets.py", role: "Rasmlarni WebP ga siqish va loyiha papkalariga joylash." },
+  { id: "video_tts",          name: "MadinaTTS",  fullName: "O'zbekcha TTS Ovoz",     dept: "video",    ring: 2, angle: 155,  color: "#f59e0b", eye: "#fef3c7", lead: false, file: "agents/video_pipeline.py", role: "Tabiiy o'zbekcha Madina/Sardor Neural ovoz sintezatori." },
+  { id: "video_queue",        name: "Queue10",    fullName: "Kunlik Video Navbat",    dept: "video",    ring: 2, angle: 176,  color: "#fde047", eye: "#fefce8", lead: false, file: "agents/video_script.py", role: "10 ta tayyor videoni Telegram tasdiq navbatiga joylaydi." },
+  { id: "copy_seo",           name: "CopySEO",    fullName: "O'zbekcha SEO & Copy",   dept: "video",    ring: 2, angle: 196,  color: "#fdba74", eye: "#fff7ed", lead: false, file: "agents/copy_seo.py", role: "Title, meta description, H1 va sotuv matnlari." },
+  { id: "data_verifier",      name: "Verifier",   fullName: "Ma'lumot Tekshiruvchi",  dept: "biz",      ring: 2, angle: 218,  color: "#4ade80", eye: "#dcfce7", lead: false, file: "agents/data_verifier.py", role: "Narx, chegirma %, dublikat va JSON xatolarini tekshiradi." },
+  { id: "devops_monitor",     name: "Jarvis",     fullName: "Server & Log Monitor",   dept: "dev",      ring: 2, angle: -130, color: "#38bdf8", eye: "#e0f2fe", lead: false, file: "agents/devops_monitor.py", role: "CPU, RAM, disk va 500 xatolarni kuzatadi." },
+  { id: "qa_tester",          name: "Neo",        fullName: "QA & Test Agent",        dept: "dev",      ring: 2, angle: -102, color: "#2dd4bf", eye: "#ccfbf1", lead: false, file: "agents/qa_tester.py", role: "Avtomatik testlar va sintaksis tekshiruvi." },
+  { id: "git_cicd",           name: "Cypher",     fullName: "Git & CI/CD",            dept: "dev",      ring: 2, angle: -72,  color: "#93c5fd", eye: "#dbeafe", lead: false, file: "agents/git_cicd.py", role: "Branch va GitHub Actions workflow boshqaruvi." },
+  { id: "telegram_bot",       name: "TeleBot",    fullName: "Telegram Bot Auditor",   dept: "dev",      ring: 2, angle: -44,  color: "#60a5fa", eye: "#dbeafe", lead: false, file: "agents/telegram_bot.py", role: "Bot token, admin ID cheklovi va handler auditi." }
+];
+
+// ======================== STATE ========================
+const state = {
+  autoChatter: true,
+  compact: false,
+  selectedId: null,
+  chatCount: 0,
+  genCount: 0,
+  apiKey: "",
+  apiModel: "gemini-3.5-flash-lite",
+  agents: {},
+  timers: [],
+  positions: {},
+  micActive: false,
+  recognition: null
+};
+
+AGENTS.forEach(a => {
+  state.agents[a.id] = {
+    status: a.id === "threat_auditor" ? "alert" : (a.id === "qa_tester" ? "sleeping" : "idle"),
+    progress: a.id === "threat_auditor" ? 82 : (a.id === "qa_tester" ? 100 : Math.floor(65 + Math.random()*35)),
+    task: a.id === "threat_auditor"
+      ? "Android ilovasini yig'ish to'xtadi"
+      : (a.id === "payment_sec" ? "Webhook HMAC kuzatuvda" : (a.id === "qa_tester" ? "Tungi test kutish rejimida" : "Buyruq kutilmoqda")),
+    meta: a.id === "threat_auditor"
+      ? "Yig'ishga xotira yetmadi"
+      : a.role,
+    sub: a.id === "threat_auditor"
+      ? "O'zi qayta urinadi • Sizdan hech narsa kerak emas"
+      : `Fayl: ${a.file} • Maestro bilan bog'langan`,
+    updated: a.id === "threat_auditor" ? "6 daq oldin" : "Hozir"
+  };
+});
+
+// ======================== SVG HELPERS ========================
+const SVG_NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs = {}, parent = null) {
+  const n = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (parent) parent.appendChild(n);
+  return n;
+}
+
+function polar(r, deg) {
+  const rad = (deg * Math.PI) / 180;
+  return { x: r * Math.cos(rad), y: r * Math.sin(rad) };
+}
+
+function getVisibleAgents() {
+  return state.compact ? AGENTS.filter(a => a.lead) : AGENTS;
+}
+
+function computePositions() {
+  state.positions = {};
+  AGENTS.forEach(a => {
+    if (a.ring === 0) state.positions[a.id] = { x: 0, y: 0 };
+    else if (a.ring === 1) state.positions[a.id] = polar(195, a.angle);
+    else state.positions[a.id] = polar(315, a.angle);
+  });
+}
+
+// Cute glowing cyber-robot face SVG generator
+function renderRobotFace(g, a, st) {
+  const isBoss = a.id === "orchestrator";
+  const w = isBoss ? 58 : (a.ring === 1 ? 38 : 30);
+  const h = isBoss ? 44 : (a.ring === 1 ? 28 : 22);
+  const rx = isBoss ? 14 : 9;
+  const col = a.color;
+
+  // Halo rings
+  if (isBoss) {
+    el("circle", { r: 78, fill: "url(#maestro-halo)" }, g);
+    const outerDash = el("circle", {
+      r: 68, fill: "none", stroke: "#4ade80", "stroke-width": 2.2,
+      "stroke-dasharray": "28 10 8 10", opacity: 0.9, class: "rotate-slow"
+    }, g);
+    el("circle", {
+      r: 58, fill: "rgba(9,12,20,0.86)", stroke: "rgba(255,255,255,0.22)", "stroke-width": 1.2
+    }, g);
+    el("circle", {
+      r: 52, fill: "none", stroke: "rgba(74,222,128,0.4)", "stroke-width": 1,
+      "stroke-dasharray": "3 5", class: "rotate-rev"
+    }, g);
+    // Unread notification pill
+    el("circle", { cx: 40, cy: -38, r: 12, fill: "#facc15", stroke: "#0b0916", "stroke-width": 2.5 }, g);
+    const badgeTxt = el("text", {
+      x: 40, y: -34, "text-anchor": "middle", "font-size": 11, "font-weight": 800, fill: "#1a1403", id: "boss-badge-txt"
+    }, g);
+    badgeTxt.textContent = "1";
+  } else if (st.status === "alert") {
+    el("circle", { r: w * 0.85, fill: "rgba(251,113,133,0.14)", stroke: "#fb7185", "stroke-width": 2, class: "alert-pulse" }, g);
+  } else if (st.status === "talking" || st.status === "working") {
+    el("circle", { r: w * 0.82, fill: "none", stroke: col, "stroke-width": 1.6, opacity: 0.8, class: "talk-pulse" }, g);
+  }
+
+  // Body group (scales on hover)
+  const bg = el("g", { class: "node-body-group" }, g);
+
+  // Antenna stem & glowing bulb
+  const antH = isBoss ? 14 : 9;
+  el("line", { x1: 0, y1: -h/2, x2: 0, y2: -h/2 - antH, stroke: col, "stroke-width": isBoss ? 3 : 2 }, bg);
+  el("circle", {
+    cx: 0, cy: -h/2 - antH - 2, r: isBoss ? 5.5 : 3.6,
+    fill: st.status === "alert" ? "#fb7185" : col,
+    filter: "url(#glow-soft)"
+  }, bg);
+
+  // Side ears
+  el("rect", { x: -w/2 - 4, y: -h*0.18, width: 5, height: h*0.36, rx: 2, fill: col }, bg);
+  el("rect", { x: w/2 - 1, y: -h*0.18, width: 5, height: h*0.36, rx: 2, fill: col }, bg);
+
+  // Head shell
+  el("rect", {
+    x: -w/2, y: -h/2, width: w, height: h, rx: rx,
+    fill: col,
+    stroke: st.status === "alert" ? "#fecdd3" : "rgba(255,255,255,0.45)",
+    "stroke-width": 1.1,
+    filter: isBoss || st.status === "talking" || st.status === "alert" ? "url(#glow-soft)" : ""
+  }, bg);
+
+  // Dark glossy visor
+  const pad = isBoss ? 6 : 4;
+  el("rect", {
+    x: -w/2 + pad, y: -h/2 + pad + 1, width: w - pad*2, height: h - pad*2 - 1, rx: rx - 4,
+    fill: "#0d0f1a"
+  }, bg);
+
+  // Expressive Eyes based on status
+  const eyeY = 1;
+  const ex = isBoss ? 11 : (a.ring === 1 ? 7 : 5.5);
+  const eyeFill = st.status === "alert" ? "#fb7185" : (st.status === "done" ? "#4ade80" : a.eye);
+
+  if (st.status === "alert") {
+    // Red X X eyes (Ultron style!)
+    const s = isBoss ? 5 : 3.3;
+    [-ex, ex].forEach(cx => {
+      el("line", { x1: cx - s, y1: eyeY - s, x2: cx + s, y2: eyeY + s, stroke: "#fb7185", "stroke-width": 2.1, "stroke-linecap": "round" }, bg);
+      el("line", { x1: cx + s, y1: eyeY - s, x2: cx - s, y2: eyeY + s, stroke: "#fb7185", "stroke-width": 2.1, "stroke-linecap": "round" }, bg);
+    });
+  } else if (st.status === "sleeping") {
+    // Closed peaceful eyes ◡ ◡
+    const s = 3.5;
+    [-ex, ex].forEach(cx => {
+      el("path", {
+        d: `M ${cx - s} ${eyeY} Q ${cx} ${eyeY + 3.2} ${cx + s} ${eyeY}`,
+        fill: "none", stroke: "#94a3b8", "stroke-width": 1.8, "stroke-linecap": "round"
+      }, bg);
+    });
+  } else if (st.status === "talking") {
+    // Speaking bright bars
+    [-ex, ex].forEach(cx => {
+      el("rect", {
+        x: cx - (isBoss ? 5 : 3.5), y: eyeY - 3, width: isBoss ? 10 : 7, height: 6, rx: 3,
+        fill: "#fde68a"
+      }, bg);
+    });
+    el("line", { x1: -6, y1: eyeY + (isBoss ? 9 : 6), x2: 6, y2: eyeY + (isBoss ? 9 : 6), stroke: "#fde68a", "stroke-width": 1.6, "stroke-linecap": "round" }, bg);
+  } else {
+    // Friendly blinking pill eyes
+    const ew = isBoss ? 8 : (a.ring === 1 ? 5.2 : 4);
+    const eh = isBoss ? 10 : (a.ring === 1 ? 6.5 : 5);
+    [-ex, ex].forEach(cx => {
+      el("rect", {
+        x: cx - ew/2, y: eyeY - eh/2, width: ew, height: eh, rx: ew/2,
+        fill: eyeFill, class: st.status === "idle" ? "blink-eye" : ""
+      }, bg);
+    });
+  }
+}
+
+// ======================== RENDER ORBITAL SCENE ========================
+function renderScene() {
+  computePositions();
+  const orbitsG = document.getElementById("layer-orbits");
+  const linksG = document.getElementById("layer-links");
+  const dendG = document.getElementById("layer-dendrites");
+  const sectorsG = document.getElementById("layer-sectors");
+  const nodesG = document.getElementById("layer-nodes");
+  [orbitsG, linksG, dendG, sectorsG, nodesG].forEach(g => g.innerHTML = "");
+
+  // Concentric orbital rings
+  el("circle", { r: 195, class: "orbit-ring-inner" }, orbitsG);
+  el("circle", { r: 315, class: "orbit-ring" }, orbitsG);
+  el("circle", { r: 356, fill: "none", stroke: "rgba(255,255,255,0.06)", "stroke-width": 1 }, orbitsG);
+
+  // Subtle sector labels around outer ring
+  Object.values(SECTORS).forEach(sec => {
+    const mid = (sec.angleStart + sec.angleEnd) / 2;
+    const p = polar(348, mid);
+    const txt = el("text", {
+      x: p.x, y: p.y,
+      "text-anchor": Math.abs(mid) < 75 ? "start" : (Math.abs(mid) > 105 ? "end" : "middle"),
+      class: "sector-label", fill: sec.color
+    }, sectorsG);
+    txt.textContent = sec.label;
+  });
+
+  const vis = getVisibleAgents();
+  const visIds = new Set(vis.map(v => v.id));
+
+  // Neural links (Maestro -> inner ring; inner ring -> nearest outer same-dept)
+  vis.forEach(a => {
+    if (a.id === "orchestrator") return;
+    const p = state.positions[a.id];
+    if (a.ring === 1) {
+      el("path", {
+        d: `M 0 0 Q ${p.x * 0.45} ${p.y * 0.45 - 12} ${p.x} ${p.y}`,
+        class: "link-line", id: `link-orchestrator-${a.id}`, stroke: "rgba(255,255,255,0.16)"
+      }, linksG);
+    } else {
+      const parent = AGENTS.find(x => x.ring === 1 && x.dept === a.dept) || AGENTS[0];
+      const pp = state.positions[parent.id];
+      el("path", {
+        d: `M ${pp.x} ${pp.y} Q ${(pp.x+p.x)*0.5} ${(pp.y+p.y)*0.5} ${p.x} ${p.y}`,
+        class: "link-line", id: `link-${parent.id}-${a.id}`, stroke: "rgba(255,255,255,0.13)"
+      }, linksG);
+    }
+
+    // Radiating curved neural dendrites pointing outward (reference screenshot signature look!)
+    const baseAngle = a.angle;
+    const branchCount = a.ring === 1 ? 5 : 3;
+    for (let i = 0; i < branchCount; i++) {
+      const spread = (i - (branchCount - 1) / 2) * 8;
+      const len = (a.ring === 1 ? 58 : 42) + (i % 2) * 14;
+      const endP = polar( (a.ring === 1 ? 195 : 315) + len, baseAngle + spread);
+      const cp = polar( (a.ring === 1 ? 195 : 315) + len * 0.55, baseAngle + spread * 0.25);
+      el("path", {
+        d: `M ${p.x} ${p.y} Q ${cp.x} ${cp.y} ${endP.x} ${endP.y}`,
+        class: "dendrite", opacity: a.ring === 1 ? 0.48 : 0.28
+      }, dendG);
+      el("circle", { cx: endP.x, cy: endP.y, r: 1.5, fill: "rgba(255,255,255,0.45)" }, dendG);
+    }
+  });
+
+  // Render Robot Nodes
+  vis.forEach(a => {
+    const p = state.positions[a.id];
+    const st = state.agents[a.id];
+    const g = el("g", {
+      transform: `translate(${p.x}, ${p.y})`,
+      class: "agent-node",
+      id: `node-${a.id}`
+    }, nodesG);
+    g.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openInspector(a.id);
+    });
+    renderRobotFace(g, a, st);
+
+    // Name label underneath
+    const ly = a.id === "orchestrator" ? 44 : (a.ring === 1 ? 28 : 23);
+    const lbl = el("text", { x: 0, y: ly, class: "node-label" }, g);
+    lbl.textContent = a.name;
+  });
+
+  updateBadgeCount();
+}
+
+function rerenderNode(agentId) {
+  const a = AGENTS.find(x => x.id === agentId);
+  const g = document.getElementById(`node-${agentId}`);
+  if (!a || !g) return;
+  g.innerHTML = "";
+  renderRobotFace(g, a, state.agents[agentId]);
+  const ly = a.id === "orchestrator" ? 44 : (a.ring === 1 ? 28 : 23);
+  const lbl = el("text", { x: 0, y: ly, class: "node-label" }, g);
+  lbl.textContent = a.name;
+}
+
+function updateBadgeCount() {
+  const alerts = AGENTS.filter(a => state.agents[a.id].status === "alert").length;
+  const bt = document.getElementById("boss-badge-txt");
+  if (bt) bt.textContent = alerts > 0 ? alerts : "✓";
+}
+
+// ======================== INTER-AGENT ENERGY BEAMS & BUBBLES ========================
+function fireBeam(fromId, toId, color = "#4ade80", label = "", kind = "handoff") {
+  const from = state.positions[fromId];
+  const to = state.positions[toId];
+  if (!from || !to) return;
+
+  const packetsG = document.getElementById("layer-packets");
+  const mx = (from.x + to.x) * 0.5 + (to.y - from.y) * 0.14;
+  const my = (from.y + to.y) * 0.5 - (to.x - from.x) * 0.14;
+  const pathD = `M ${from.x} ${from.y} Q ${mx} ${my} ${to.x} ${to.y}`;
+
+  const beam = el("path", {
+    d: pathD, fill: "none", stroke: color, "stroke-width": 2.4,
+    opacity: 0.9, filter: "url(#glow-soft)"
+  }, packetsG);
+
+  const orb = el("circle", {
+    r: 5.5, fill: "#fff", stroke: color, "stroke-width": 2.5,
+    filter: "url(#glow-strong)"
+  }, packetsG);
+
+  const total = 650;
+  const start = performance.now();
+  function step(now) {
+    const t = Math.min(1, (now - start) / total);
+    const inv = 1 - t;
+    const x = inv * inv * from.x + 2 * inv * t * mx + t * t * to.x;
+    const y = inv * inv * from.y + 2 * inv * t * my + t * t * to.y;
+    orb.setAttribute("cx", x);
+    orb.setAttribute("cy", y);
+    beam.setAttribute("opacity", (1 - t * 0.72).toFixed(2));
+    if (t < 1) requestAnimationFrame(step);
+    else {
+      orb.remove();
+      setTimeout(() => beam.remove(), 350);
+    }
+  }
+  requestAnimationFrame(step);
+
+  if (label) showBubble(fromId, label, kind);
+}
+
+function showBubble(agentId, text, kind = "normal") {
+  const svg = document.getElementById("orbital-svg");
+  const layer = document.getElementById("bubble-layer");
+  const p = state.positions[agentId];
+  if (!svg || !p) return;
+
+  const pt = svg.createSVGPoint();
+  pt.x = p.x; pt.y = p.y - (agentId === "orchestrator" ? 50 : 28);
+  const ctm = svg.getScreenCTM();
+  if (!ctm) return;
+  const screenP = pt.matrixTransform(ctm);
+
+  const b = document.createElement("div");
+  b.className = `speech-bubble ${kind}`;
+  b.textContent = text;
+  b.style.left = `${Math.max(105, Math.min(window.innerWidth - 105, screenP.x))}px`;
+  b.style.top = `${Math.max(88, Math.min(window.innerHeight - 130, screenP.y))}px`;
+  layer.appendChild(b);
+
+  setTimeout(() => {
+    b.style.transition = "opacity 0.3s ease";
+    b.style.opacity = "0";
+    setTimeout(() => b.remove(), 320);
+  }, 3100);
+}
+
+// ======================== LIVE CONVERSATION FEED ========================
+function addChat(fromId, toId, text, tag = "XABAR", kind = "handoff") {
+  const from = AGENTS.find(a => a.id === fromId);
+  const to = AGENTS.find(a => a.id === toId);
+  const feed = document.getElementById("chat-feed");
+  const now = new Date();
+  const timeStr = now.toLocaleTimeString("uz-UZ", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+  const div = document.createElement("div");
+  div.className = `chat-msg ${kind}`;
+  const route = fromId === "USER"
+    ? `Siz → Maestro`
+    : `${from ? from.name : fromId} → ${to ? to.name : toId}`;
+  div.innerHTML = `
+    <div class="chat-top">
+      <span class="chat-route">${route}</span>
+      <span style="display:flex;align-items:center;gap:6px;">
+        <span class="chat-tag">${tag}</span>
+        <span class="chat-time">${timeStr}</span>
+      </span>
+    </div>
+    <div class="chat-text">${escapeHtml(text)}</div>
+  `;
+  feed.prepend(div);
+  state.chatCount++;
+  document.getElementById("chat-count").textContent = state.chatCount;
+
+  // Keep feed snappy
+  while (feed.children.length > 45) feed.lastElementChild.remove();
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+
+function setBanner(text, mode = "") {
+  const b = document.getElementById("status-banner");
+  b.textContent = text;
+  b.className = `status-banner ${mode}`;
+}
+
+// ======================== INSPECTOR CARD ========================
+function openInspector(agentId) {
+  state.selectedId = agentId;
+  const a = AGENTS.find(x => x.id === agentId);
+  const st = state.agents[agentId];
+  if (!a || !st) return;
+
+  document.getElementById("insp-name").textContent = `${a.name} (${a.fullName})`;
+  document.getElementById("insp-time").textContent = st.updated;
+  document.getElementById("insp-title").textContent = st.task;
+  document.getElementById("insp-meta").textContent = st.meta;
+  document.getElementById("insp-sub").textContent = st.sub;
+  document.getElementById("insp-pct").textContent = `${st.progress}%`;
+  const bar = document.getElementById("insp-bar");
+  bar.style.width = `${st.progress}%`;
+  bar.className = `progress-fill ${st.status === "alert" ? "" : "green"}`;
+  const dot = document.getElementById("insp-dot");
+  dot.style.background = st.status === "alert" ? "#fb7185" : (st.status === "working" ? "#fbbf24" : "#4ade80");
+  document.getElementById("inspector-card").classList.add("open");
+}
+
+function closeInspector() {
+  document.getElementById("inspector-card").classList.remove("open");
+  state.selectedId = null;
+}
+
+function triggerAgentAction(type) {
+  const id = state.selectedId;
+  if (!id) return;
+  const a = AGENTS.find(x => x.id === id);
+  const st = state.agents[id];
+  if (type === "retry") {
+    st.status = "working"; st.progress = 96; st.task = "Qayta urinish muvaffaqiyatli..."; st.updated = "Hozir";
+    st.sub = "Xotira tozalandi • Natija Maestroga yuborildi";
+    rerenderNode(id); openInspector(id); updateBadgeCount();
+    fireBeam(id, "orchestrator", "#4ade80", "Qayta urindim ✓", "done");
+    addChat(id, "orchestrator", `${a.name}: Qayta urindim, vazifa 96% da barqaror ishlayapti.`, "TUZATILDI", "handoff");
+    setTimeout(() => {
+      st.status = "done"; st.progress = 100; st.task = "Muvaffaqiyatli yakunlandi ✓";
+      rerenderNode(id); if (state.selectedId === id) openInspector(id); updateBadgeCount();
+    }, 1800);
+  } else if (type === "ping") {
+    fireBeam("orchestrator", id, "#38bdf8", "Holating qanday?", "normal");
+    addChat("orchestrator", id, `Maestro: ${a.name}, joriy holating bo'yicha qisqa hisobot ber.`, "SAVOL", "handoff");
+    setTimeout(() => {
+      fireBeam(id, "orchestrator", a.color, "Hammasi nazoratda!", "done");
+      addChat(id, "orchestrator", `${a.name}: ${st.task} (${st.progress}%). Keyingi buyruqqa tayyorman.`, "HISOBOT", "handoff");
+    }, 950);
+  } else if (type === "task") {
+    document.getElementById("cmd-input").value = `${a.fullName}: tekshiruv va tayyor kod yarat`;
+    document.getElementById("cmd-input").focus();
+    closeInspector();
+  }
+}
+
+// ======================== DRAWERS & TOGGLES ========================
+function toggleDrawer(side) {
+  const d = document.getElementById(`drawer-${side}`);
+  const isOpen = d.classList.contains("open");
+  d.classList.toggle("open", !isOpen);
+  if (side === "left") document.getElementById("btn-chat").classList.toggle("active", !isOpen);
+  if (side === "right") document.getElementById("btn-gen").classList.toggle("active", !isOpen);
+}
+
+function clearChat() {
+  document.getElementById("chat-feed").innerHTML = "";
+  state.chatCount = 0;
+  document.getElementById("chat-count").textContent = "0";
+}
+
+function toggleAutoChatter() {
+  state.autoChatter = !state.autoChatter;
+  const b = document.getElementById("btn-auto");
+  b.textContent = state.autoChatter ? "🔄 Avto: ON" : "⏸ Avto: OFF";
+  b.classList.toggle("active", state.autoChatter);
+}
+
+function toggleDensity() {
+  state.compact = !state.compact;
+  document.getElementById("btn-view").textContent = state.compact ? "👁 12 ta" : "👁 28 ta";
+  renderScene();
+}
+
+function stopAllSim() {
+  state.timers.forEach(t => clearTimeout(t));
+  state.timers = [];
+  AGENTS.forEach(a => {
+    if (state.agents[a.id].status === "working" || state.agents[a.id].status === "talking") {
+      state.agents[a.id].status = "idle";
+      rerenderNode(a.id);
+    }
+  });
+  setBanner("Barcha faol jarayonlar pauza qilindi", "alert");
+  addChat("orchestrator", "orchestrator", "Foydalanuvchi barcha faol topshiriqlarni vaqtincha to'xtatdi.", "PAUZA", "alert");
+}
+
+// ======================== VOICE (WEB SPEECH API) ========================
+function toggleMic() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const btn = document.getElementById("btn-mic");
+  if (!SR) {
+    setBanner("Bu brauzer mikrofonni qo'llab-quvvatlamaydi — matn orqali yozing", "alert");
+    return;
+  }
+  if (state.micActive && state.recognition) {
+    state.recognition.stop();
+    return;
+  }
+  const rec = new SR();
+  state.recognition = rec;
+  rec.lang = "uz-UZ";
+  rec.interimResults = false;
+  rec.onstart = () => {
+    state.micActive = true;
+    btn.classList.add("mic-on");
+    setBanner("Eshityapman... o'zbekcha buyruq ayting", "talking");
+  };
+  rec.onresult = (e) => {
+    const text = e.results[0][0].transcript;
+    document.getElementById("cmd-input").value = text;
+    handleUserCommand();
+  };
+  rec.onerror = () => {
+    setBanner("Mikrofon ruxsati berilmadi — matn bilan buyruq bering", "alert");
+  };
+  rec.onend = () => {
+    state.micActive = false;
+    btn.classList.remove("mic-on");
+  };
+  rec.start();
+}
+
+// ======================== AUTONOMOUS INTER-AGENT CHATTER ========================
+const CHATTER_SCRIPTS = [
+  ["payment_sec", "backend_api", "Payme webhook HMAC-SHA256 imzo tekshiruvi yoqilganmi?", "SAVOL", "#fb7185", "handoff"],
+  ["backend_api", "payment_sec", "Ha, raw body + idempotency key orqali tekshirilyapti ✓", "TASDIQ", "#4ade80", "handoff"],
+  ["motion_3d", "design_ux", "8D parallax qatlamlari tayyor, FPS 60 da barqaror!", "NATIJA", "#c084fc", "handoff"],
+  ["video_script", "video_tts", "3-chi Reels ssenariysi tayyor, o'zbekcha ovozga beryapman.", "UZATISH", "#fbbf24", "gen"],
+  ["video_tts", "video_maker", "MadinaNeural ovozi render bo'ldi (18.4s). 9:16 videoga qo'sh.", "UZATISH", "#f59e0b", "gen"],
+  ["github_hub", "code_updater", "6 ta repozitoriydan dependency yangilanishlari tekshirildi.", "SYNC", "#38bdf8", "handoff"],
+  ["supabase_db", "sec_audit", "Yangi jadvalda RLS yoqilgani tasdiqlandi, service_role yashirin.", "AUDIT", "#22d3ee", "handoff"],
+  ["playstore_compliance", "speed_optimizer", "PWA ikonkalar va manifest tayyor, rasmlarni WebP ga siq.", "VAZIFA", "#a78bfa", "handoff"],
+  ["data_verifier", "uzbek_support", "Narx va chegirma foizlari tekshirildi — dublikat yo'q!", "TEKSHIRUV", "#4ade80", "handoff"],
+  ["threat_auditor", "self_heal", "Build 82% da xotira yetmadi — keshni tozalab qayta urinyapman.", "OGOHLANTIRISH", "#fb7185", "alert"]
+];
+let chatterIdx = 0;
+
+setInterval(() => {
+  if (!state.autoChatter || document.hidden) return;
+  const [from, to, msg, tag, col, kind] = CHATTER_SCRIPTS[chatterIdx % CHATTER_SCRIPTS.length];
+  chatterIdx++;
+  if (!state.positions[from] || !state.positions[to]) return;
+
+  const stF = state.agents[from];
+  const stT = state.agents[to];
+  if (stF.status !== "alert") stF.status = "talking";
+  rerenderNode(from);
+  fireBeam(from, to, col, msg.slice(0, 34) + (msg.length > 34 ? "…" : ""), kind === "alert" ? "alert" : "normal");
+  addChat(from, to, msg, tag, kind);
+
+  setTimeout(() => {
+    if (stF.status === "talking") stF.status = "idle";
+    if (stT.status === "idle") stT.status = "working";
+    rerenderNode(from); rerenderNode(to);
+    setTimeout(() => {
+      if (stT.status === "working") { stT.status = "idle"; rerenderNode(to); }
+    }, 1500);
+  }, 1600);
+}, 4600);
+
+// ======================== COMMAND ROUTER & GENERATOR STUDIO ========================
+function sendPreset(text) {
+  document.getElementById("cmd-input").value = text;
+  handleUserCommand();
+}
+
+function classifyMission(prompt) {
+  const p = prompt.toLowerCase();
+  if (/payme|click|uzum|karta|to'lov|tolov|pul|hmac|webhook/.test(p)) return "payment";
+  if (/video|reels|shorts|reklama|ssenariy|ovoz|tiktok/.test(p)) return "video";
+  if (/sayt|landing|html|8d|3d|dizayn|animats|css/.test(p)) return "website";
+  if (/play\s?market|pwa|android|apk|manifest|privacy/.test(p)) return "playstore";
+  if (/bot|telegram|aiogram|handler/.test(p)) return "telegram";
+  if (/xato|tuzat|ultron|memory|xotira|server|bug|crash/.test(p)) return "selfheal";
+  return "general";
+}
+
+async function handleUserCommand() {
+  const input = document.getElementById("cmd-input");
+  const prompt = input.value.trim();
+  if (!prompt) return;
+  input.value = "";
+  const proj = document.getElementById("project-select").value;
+  const kind = classifyMission(prompt);
+
+  addChat("USER", "orchestrator", `[${proj}] ${prompt}`, "BUYRUQ", "user");
+  setBanner(`Maestro buyruqni taqsimlamoqda: "${prompt.slice(0, 44)}"`, "talking");
+
+  // Define multi-agent orchestration chain
+  const chains = {
+    payment:   ["payment_sec", "sec_audit", "supabase_db", "backend_api", "qa_tester"],
+    video:     ["video_script", "copy_seo", "media_assets", "video_tts", "video_maker", "video_queue"],
+    website:   ["design_ux", "motion_3d", "frontend_ui", "speed_optimizer", "qa_tester"],
+    playstore: ["playstore_compliance", "speed_optimizer", "sec_audit", "qa_tester"],
+    telegram:  ["telegram_bot", "backend_api", "sec_audit", "github_hub"],
+    selfheal:  ["threat_auditor", "devops_monitor", "self_heal", "qa_tester"],
+    general:   ["github_hub", "code_updater", "data_verifier", "design_ux", "qa_tester"]
+  };
+  const team = chains[kind];
+
+  // Animate real-time multi-hop delegation & agent chatter!
+  const bossSt = state.agents["orchestrator"];
+  bossSt.status = "talking";
+  rerenderNode("orchestrator");
+
+  team.forEach((aid, i) => {
+    const t = setTimeout(() => {
+      const prev = i === 0 ? "orchestrator" : team[i - 1];
+      const a = AGENTS.find(x => x.id === aid);
+      const st = state.agents[aid];
+      st.status = "working";
+      st.progress = 35 + Math.floor((i + 1) / team.length * 60);
+      st.task = `${proj}: "${prompt.slice(0, 28)}${prompt.length > 28 ? "…" : ""}"`;
+      st.updated = "Hozir";
+      rerenderNode(aid);
+
+      const stepMsgs = [
+        `${a.name}, ${proj} uchun vazifa boshlandi — natijani keyingisiga uzat!`,
+        `Qabul qildim! Tekshirib, tayyor qismini ulayapman.`,
+        `Integratsiya va xavfsizlik qoidalari tekshirildi ✓`,
+        `Optimize qildim va oxirgi bosqichga yuboryapman.`,
+        `Testlardan muvaffaqiyatli o'tdi! Maestroga tayyor.`
+      ];
+      fireBeam(prev, aid, a.color, `${a.name}: ishlayapman…`, "gen");
+      addChat(prev, aid, stepMsgs[i % stepMsgs.length], i === 0 ? "UZATISH" : "HAMKORLIK", "handoff");
+
+      if (i === team.length - 1) {
+        const doneT = setTimeout(async () => {
+          team.forEach(id2 => {
+            state.agents[id2].status = "done";
+            state.agents[id2].progress = 100;
+            rerenderNode(id2);
+          });
+          bossSt.status = "idle";
+          rerenderNode("orchestrator");
+          fireBeam(aid, "orchestrator", "#4ade80", "Tayyor! Natija yuborildi ✓", "done");
+          addChat(aid, "orchestrator", `Barcha ${team.length} ta agent vazifani yakunladi! Fayl "Natijalar" oynasida.`, "TAYYOR", "gen");
+          setBanner(`Tayyor! ${team.length} ta agent natijani yaratdi ✓`, "");
+
+          // Generate actual usable output artifact!
+          const artifact = await generateArtifact(kind, prompt, proj, team);
+          pushGeneratedCard(artifact);
+          document.getElementById("drawer-right").classList.add("open");
+          document.getElementById("btn-gen").classList.add("active");
+        }, 900);
+        state.timers.push(doneT);
+      }
+    }, 650 * (i + 1));
+    state.timers.push(t);
+  });
+}
+
+
+// Live Backend Bridge (active when served via web_server.py on http://127.0.0.1:8000)
+state.liveServer = false;
+async function checkLiveServer() {
+  if (!location.protocol.startsWith("http")) return;
+  try {
+    const r = await fetch("/api/health", { cache: "no-store" });
+    if (!r.ok) return;
+    const h = await r.json();
+    if (h.ok) {
+      state.liveServer = true;
+      const dot = document.getElementById("live-dot");
+      if (dot) dot.style.background = "#4ade80";
+      const ready = [];
+      if (h.telegram_configured) ready.push("Telegram");
+      if (h.ffmpeg_ready) ready.push("FFmpeg");
+      if (h.edge_tts_ready) ready.push("TTS");
+      if (h.gemini_configured) ready.push("Gemini");
+      setBanner("LIVE SERVER ulangan ✓ (" + (ready.join(" • ") || "tayyor") + ")", "");
+      addChat("orchestrator", "video_maker", "Live Server ulandi! Video/buyruqlar haqiqatan bajarilib Telegram'ga yuboriladi.", "LIVE", "done");
+    }
+  } catch (e) {}
+}
+setTimeout(checkLiveServer, 350);
+
+async function generateArtifact(kind, prompt, proj, team) {
+  if (state.liveServer) {
+    try {
+      setBanner("Server haqiqiy vazifani bajarmoqda (video/bot)...", "talking");
+      const resp = await fetch("/api/command", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt, project: proj, send_to_telegram: true })
+      });
+      const data = await resp.json();
+      if (data.ok) {
+        const tgOk = data.telegram && data.telegram.sent;
+        setBanner(tgOk ? "Tayyor! Telegram'ingizga yuborildi ✓" : "Tayyor! Natija o'ng oynada ✓", "");
+        return {
+          title: data.title || `Live: ${proj}`,
+          filename: data.filename || "result.txt",
+          mime: "text/plain",
+          content: data.content || "",
+          by: tgOk ? "LIVE SERVER → Telegram ✓" : "LIVE SERVER"
+        };
+      }
+      setBanner("Server xatosi: " + (data.error || "noma'lum"), "alert");
+      return {
+        title: "Server xatosi",
+        filename: "error.txt",
+        mime: "text/plain",
+        content: String(data.error || "Noma'lum xato"),
+        by: "LIVE SERVER"
+      };
+    } catch (e) {
+      setBanner("Server bilan aloqa uzildi — lokal rejim", "alert");
+    }
+  }
+  return await generateArtifactLocal(kind, prompt, proj, team);
+}
+
+async function generateArtifactLocal(kind, prompt, proj, team) {
+  // Optional live Gemini API call if user added their own key in Settings
+  if (state.apiKey) {
+    try {
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${state.apiModel}:generateContent?key=${encodeURIComponent(state.apiKey)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{
+            parts: [{
+              text: `Sen Tejam AI Studio boshqaruvchisi Maestrosan. Loyiha: ${proj}. Jalb qilingan agentlar: ${team.join(", ")}. Foydalanuvchi buyrug'i: "${prompt}". O'zbekcha (lotin), aniq, amaliy va darhol ishlatishga tayyor natija (kod, ssenariy yoki checklist) yoz.`
+            }]
+          }]
+        })
+      });
+      const data = await resp.json();
+      const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (txt) {
+        return {
+          title: `Live Gemini: ${proj} (${kind})`,
+          filename: `${proj.toLowerCase().replace(/\s+/g,"_")}_${kind}.md`,
+          mime: "text/markdown",
+          content: txt,
+          by: `Maestro + ${team.length} agent (Live API)`
+        };
+      }
+    } catch (e) {
+      // Fall back gracefully to local generator
+    }
+  }
+
+  // Rich local instant generator engine
+  if (kind === "video") {
+    const scripts = Array.from({ length: 10 }, (_, i) => {
+      const hooks = [
+        "Pul tejashning eng oson yo'lini bilasizmi?",
+        "Har kuni 15 daqiqa vaqtingizni qaytaring!",
+        "Bu xatoni ko'pchilik qiladi — endi siz emas!",
+        "3 soniyada narxlarni solishtirib ko'ring!",
+        "Sifatli xizmat qimmat bo'lishi shart emas!",
+        "Qo'qonda yangi trend: hamma shundan foydalanmoqda!",
+        "Chegirmani o'tkazib yubormang — atigi bugun!",
+        "Bir tugma bilan tayyor natija!",
+        "Mijozlarimiz nega aynan bizni tanlaydi?",
+        "Bepul sinab ko'ring va farqni o'zingiz ko'ring!"
+      ];
+      return `=== VIDEO #${i+1} (15-20s • 9:16 Reels/Shorts) ===
+Hook (0-3s): "${hooks[i]}"
+Asosiy kadr (3-12s): ${proj} ilovasining jonli ekrani + tez kinetic subtitr.
+Ovoz (MadinaNeural TTS): "${proj} bilan ${prompt.slice(0,42)} — tez, qulay va xavfsiz!"
+CTA (12-18s): "Hoziroq bio dagi havolaga o'ting yoki 'TEJAM' deb yozing!"
+Xeshteg: #${proj.replace(/\s+/g,"")} #uzbekistan #qoqon #reklama #shorts`;
+    }).join("\n\n");
+    return {
+      title: `10 ta o'zbekcha reklama Reels (${proj})`,
+      filename: `${proj.toLowerCase().replace(/\s+/g,"_")}_10_reels.txt`,
+      mime: "text/plain",
+      content: scripts,
+      by: "Cortana + MadinaTTS + FFmpeg"
+    };
+  }
+
+  if (kind === "payment") {
+    return {
+      title: `payment_sec.py — Karta xavfsizligi moduli (${proj})`,
+      filename: `payment_sec.py`,
+      mime: "text/x-python",
+      content: `"""Tejam AI — Karta to'lovlari xavfsizligi tekshiruvi (himoya rejimi)."""
+import hmac
+import hashlib
+
+REQUIRED_CHECKS = [
+    "Karta raqami (PAN), CVV, PIN va amal qilish muddati bazada saqlanmaydi",
+    "Barcha to'lovlar litsenziyalangan shlyuz (Payme / Click / Uzum) orqali o'tadi",
+    "Webhook so'rovlarida HMAC-SHA256 imzo tekshiriladi",
+    "Idempotency key bilan takroriy yechish bloklanadi",
+    "Summa faqat backendda (SQL/DB) qayta hisoblanadi, frontendga ishonilmaydi",
+    "Supabase RLS yoqilgan, service_role faqat serverda saqlanadi",
+]
+
+def verify_webhook_signature(raw_body: bytes, signature_header: str, secret: str) -> bool:
+    """Webhook haqiqiyligini vaqtga sezgir bo'lmagan compare_digest bilan tekshiradi."""
+    expected = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, signature_header.strip())
+
+def audit_order_amount(client_amount: int, db_amount: int) -> dict:
+    ok = (client_amount == db_amount) and (db_amount > 0)
+    return {"ok": ok, "reason": "OK" if ok else "Summa mos emas — to'lov rad etildi"}
+`,
+      by: "PayGuard + SecAudit + SupaDB"
+    };
+  }
+
+  if (kind === "website") {
+    return {
+      title: `8D Animatsiyali Landing Sahifa (${proj})`,
+      filename: `${proj.toLowerCase().replace(/\s+/g,"_")}_8d_landing.html`,
+      mime: "text/html",
+      content: `<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${proj} — 8D Landing</title>
+<style>
+  body { margin:0; font-family:Inter,sans-serif; background:#090714; color:#fff; min-height:100vh; display:grid; place-items:center; perspective:1000px; overflow:hidden; }
+  .hero { text-align:center; padding:44px; border-radius:28px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.18); backdrop-filter:blur(18px); transform:rotateX(6deg) rotateY(-4deg); transition:transform .3s ease; box-shadow:0 30px 90px rgba(74,222,128,.2); }
+  .hero:hover { transform:rotateX(0) rotateY(0) scale(1.03); }
+  h1 { font-size:clamp(2rem,5vw,3.6rem); margin:0 0 12px; background:linear-gradient(90deg,#4ade80,#38bdf8,#a78bfa); -webkit-background-clip:text; color:transparent; }
+  p { color:#cbd5e1; max-width:460px; margin:0 auto 24px; }
+  a { display:inline-block; padding:12px 26px; border-radius:999px; background:#4ade80; color:#041c0d; font-weight:700; text-decoration:none; }
+</style>
+</head>
+<body>
+  <div class="hero">
+    <h1>${proj}</h1>
+    <p>${prompt}</p>
+    <a href="#start">Boshlash →</a>
+  </div>
+</body>
+</html>`,
+      by: "Morpheus + Skynet + PixelUI"
+    };
+  }
+
+  if (kind === "playstore") {
+    return {
+      title: `manifest.json + Play Market Checklist (${proj})`,
+      filename: `manifest.json`,
+      mime: "application/json",
+      content: JSON.stringify({
+        name: `${proj} — Tejam Studio`,
+        short_name: proj,
+        start_url: "/",
+        display: "standalone",
+        background_color: "#0b0916",
+        theme_color: "#4ade80",
+        icons: [
+          { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+          { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any maskable" }
+        ],
+        play_market_checklist: [
+          "Privacy Policy URL (HTTPS) qo'shilgan",
+          "Account / Ma'lumotlarni o'chirish sahifasi mavjud",
+          "Data Safety formasi to'ldirilgan (karta ma'lumoti saqlanmasligi ko'rsatilgan)",
+          "512x512 ikonka va 1024x500 feature graphic tayyor",
+          "Target API darajasi Google Play talabiga mos"
+        ]
+      }, null, 2),
+      by: "PlayGuard + Turbo + SecAudit"
+    };
+  }
+
+  if (kind === "telegram") {
+    return {
+      title: `aiogram_handler.py (${proj})`,
+      filename: `aiogram_handler.py`,
+      mime: "text/x-python",
+      content: `"""${proj} — Telegram bot yangi buyruq handleri (admin himoyasi bilan)."""
+import os
+from aiogram import Router, F
+from aiogram.types import Message
+
+router = Router()
+ADMIN_ID = int(os.getenv("ADMIN_TELEGRAM_ID", "0"))
+
+@router.message(F.text.startswith("/tejam"))
+async def handle_tejam_cmd(message: Message):
+    if message.from_user.id != ADMIN_ID:
+        return await message.answer("Ruxsat yo'q.")
+    query = message.text.replace("/tejam", "").strip() or "${prompt.slice(0,40)}"
+    await message.answer(f"✅ Maestro qabul qildi:\\n{query}\\n\\nAgentlar ishlayapti...")
+`,
+      by: "TeleBot + BackendAPI + GitHub Hub"
+    };
+  }
+
+  // Self-heal or general mission output
+  return {
+    title: `${proj} — Tayyor bajarish rejasi`,
+    filename: `${proj.toLowerCase().replace(/\s+/g,"_")}_plan.md`,
+    mime: "text/markdown",
+    content: `# ${proj} — Maestro Topshiriq Rejasi
+
+**Buyruq:** ${prompt}
+**Jalb qilingan agentlar:** ${team.join(", ")}
+
+## 1. Bajarilgan tekshiruvlar
+- Loyiha strukturasi va bog'liqliklar tekshirildi.
+- Xavfsizlik qoidalari (.env, tokenlar, RLS) asosida audit qilindi.
+- O'zbekcha foydalanuvchi oqimi va xatolardan o'zi tiklanish rejasi tuzildi.
+
+## 2. Keyingi qadam (VS Code / Server)
+\`\`\`bash
+git status
+python -m py_compile main.py
+\`\`\`
+`,
+    by: `Maestro + ${team.length} agent`
+  };
+}
+
+function pushGeneratedCard(art) {
+  const feed = document.getElementById("gen-feed");
+  if (state.genCount === 0) feed.innerHTML = "";
+  state.genCount++;
+  document.getElementById("gen-count").textContent = state.genCount;
+
+  const card = document.createElement("div");
+  card.className = "gen-card";
+  const id = "gen_" + Date.now() + "_" + Math.floor(Math.random()*999);
+  card.innerHTML = `
+    <div class="gen-card-head">
+      <div>
+        <div class="gen-title">${escapeHtml(art.title)}</div>
+        <div class="gen-meta">${escapeHtml(art.by)} • ${escapeHtml(art.filename)}</div>
+      </div>
+    </div>
+    <pre class="gen-pre" id="${id}">${escapeHtml(art.content)}</pre>
+    <div class="gen-actions">
+      <button class="insp-btn primary" onclick="copyText('${id}')">📋 Nusxa olish</button>
+      <button class="insp-btn" onclick="downloadArt('${id}', '${escapeHtml(art.filename)}', '${art.mime}')">⬇️ Yuklab olish</button>
+    </div>
+  `;
+  feed.prepend(card);
+}
+
+function copyText(preId) {
+  const txt = document.getElementById(preId)?.textContent || "";
+  navigator.clipboard?.writeText(txt);
+  setBanner("Nusxa olindi ✓", "");
+}
+
+function downloadArt(preId, filename, mime) {
+  const txt = document.getElementById(preId)?.textContent || "";
+  const blob = new Blob([txt], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ======================== API KEY MODAL ========================
+function openApiModal() { document.getElementById("api-modal").classList.add("open"); }
+function closeApiModal() { document.getElementById("api-modal").classList.remove("open"); }
+function saveApiKey() {
+  state.apiKey = document.getElementById("api-key-input").value.trim();
+  state.apiModel = document.getElementById("api-model-input").value.trim() || "gemini-3.5-flash-lite";
+  closeApiModal();
+  setBanner(state.apiKey ? "Live Gemini API rejimi ulandi ✓" : "Lokal Studio rejimi faol", "");
+}
+function clearApiKey() {
+  state.apiKey = "";
+  document.getElementById("api-key-input").value = "";
+  closeApiModal();
+  setBanner("Lokal Studio rejimi faol", "");
+}
+
+// Click outside to close inspector
+document.getElementById("stage-wrap").addEventListener("click", () => closeInspector());
+
+// ======================== INITIAL BOOT ========================
+renderScene();
+
+// Seed opening live story so user sees agents talking immediately!
+addChat("threat_auditor", "orchestrator", "Android ilovasini yig'ish 82% da to'xtadi — xotira yetmadi. O'zim qayta urinaman.", "OGOHLANTIRISH", "alert");
+addChat("payment_sec", "backend_api", "Payme & Click webhook HMAC himoyasi faol, karta ma'lumoti saqlanmayapti.", "XAVFSIZLIK", "handoff");
+addChat("orchestrator", "motion_3d", "Yangi buyruq kelsin — barcha 28 agent aloqada, tayyor turing!", "TAYYOR", "handoff");
+
+setTimeout(() => {
+  fireBeam("threat_auditor", "orchestrator", "#fb7185", "82% da to'xtadi — qayta urinaman", "alert");
+  openInspector("threat_auditor");
+}, 800);
+</script>
+</body>
+</html>
