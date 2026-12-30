@@ -1,0 +1,5 @@
+[
+  {"item": "Non va pishiriq box", "original_price": 40000, "final_price": 22000, "discount_pct": 45, "orders": 18},
+  {"item": "Sabzavot to'plami", "original_price": 55000, "final_price": 35000, "discount_pct": 36, "orders": 12},
+  {"item": "Ichimliklar to'plami", "original_price": 30000, "final_price": 21000, "discount_pct": 30, "orders": 9}
+]

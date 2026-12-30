@@ -1,164 +1,121 @@
-import asyncio
-from datetime import datetime
-from aiogram import Bot, Dispatcher, types, F
+﻿import asyncio
+import os
+from aiogram import Bot, Dispatcher, F, types
 from aiogram.filters import Command
-from aiogram.fsm.context import FSMContext
-from aiogram.fsm.state import State, StatesGroup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
-from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from dotenv import load_dotenv
 
-BOT_TOKEN = '8519884227:AAEN9r8cxzHgmBtfdutD3L22VxiSYPz0Foo'
+from agents.registry import AGENTS
+from core.orchestrator import TejamOrchestrator
+from integrations.existing_bot_router import create_tejam_agents_router
+
+load_dotenv()
+BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
+ADMIN_ID = int(os.getenv("ADMIN_TELEGRAM_ID", "5137395017") or 5137395017)
+
+if not BOT_TOKEN:
+    raise RuntimeError(".env faylda BOT_TOKEN ko'rsatilmagan!")
 
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
-scheduler = AsyncIOScheduler()
+orch = TejamOrchestrator()
 
-class ReminderState(StatesGroup):
-    type = State()
-    text = State()
-    time = State()
+# Mavjud /agents, /ai, /ai_pending va Tasdiqlash/Rad etish tugmalari
+dp.include_router(create_tejam_agents_router(admin_id=ADMIN_ID))
 
-def get_main_menu():
+
+def is_admin(user_id: int | None) -> bool:
+    return bool(user_id and user_id == ADMIN_ID)
+
+
+def get_ai_menu() -> types.InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
-    builder.button(text="⏰ Bir martalik kunlik eslatma", callback_data="type_daily")
-    builder.button(text="📅 Oylik eslatma", callback_data="type_monthly")
-    builder.adjust(1)
+    builder.button(text="🤖 17 ta agent", callback_data="menu:agents")
+    builder.button(text="🛡 To'liq audit", callback_data="menu:audit")
+    builder.button(text="🧰 Blue Team reja", callback_data="menu:blue")
+    builder.button(text="🌐 Log / NetSec", callback_data="menu:netsec")
+    builder.button(text="📦 Kutubxonalar", callback_data="menu:deps")
+    builder.button(text="⏳ Kutilayotgan tasdiqlar", callback_data="menu:pending")
+    builder.adjust(2)
     return builder.as_markup()
 
+
+def get_approval_kb(action_id: str) -> types.InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(text="✅ Tasdiqlash", callback_data=f"tj_ok:{action_id}")
+    builder.button(text="❌ Rad etish", callback_data=f"tj_no:{action_id}")
+    builder.adjust(2)
+    return builder.as_markup()
+
+
+async def run_agent_and_send(message: types.Message, prompt: str) -> None:
+    res = orch.handle(prompt)
+    await message.answer(f"[{res.agent_name}]\n\n{res.text}"[:4000])
+    if res.pending_action:
+        act = res.pending_action
+        await message.answer(
+            f"Tasdiqlash kerak: {act.title}\n{act.description}\n\n{act.command_preview[:1200]}",
+            reply_markup=get_approval_kb(act.action_id),
+        )
+
+
 @dp.message(Command("start"))
-async def start_cmd(message: types.Message, state: FSMContext):
-    await state.clear()
+async def start_cmd(message: types.Message):
+    if not is_admin(message.from_user.id if message.from_user else None):
+        await message.answer("Bu boshqaruv bo'limi faqat Tejam admini uchun.")
+        return
     await message.answer(
-        "🤖 **Professional Eslatuvchi Bot**\n\nKerakli turini tanlang:",
-        reply_markup=get_main_menu(),
-        parse_mode="Markdown"
+        "Tejam AI Agents boshqaruv paneli tayyor.\n"
+        "Tugmani bosing yoki oddiy o'zbekcha buyruq yozing (/ai shart emas):",
+        reply_markup=get_ai_menu(),
     )
 
-@dp.callback_query(lambda c: c.data in ["type_daily", "type_monthly"])
-async def select_type(callback: types.CallbackQuery, state: FSMContext):
-    r_type = "kunlik" if callback.data == "type_daily" else "oylik"
-    await state.update_data(type=r_type)
-    await state.set_state(ReminderState.text)
-    
-    builder = InlineKeyboardBuilder()
-    builder.button(text="❌ Bekor qilish", callback_data="cancel")
-    
-    await callback.message.edit_text(
-        "✍️ **Eslatma matnini yozing:**",
-        reply_markup=builder.as_markup(),
-        parse_mode="Markdown"
-    )
+
+@dp.callback_query(F.data.startswith("menu:"))
+async def handle_menu(callback: types.CallbackQuery):
+    if not is_admin(callback.from_user.id):
+        await callback.answer("Ruxsat yo'q", show_alert=True)
+        return
+
+    action = callback.data.split(":", 1)[1]
     await callback.answer()
 
-@dp.message(ReminderState.text)
-async def process_text(message: types.Message, state: FSMContext):
-    await state.update_data(text=message.text.strip())
-    await state.set_state(ReminderState.time)
-    
-    data = await state.get_data()
-    r_type = data['type']
-    
-    builder = InlineKeyboardBuilder()
-    builder.button(text="❌ Bekor qilish", callback_data="cancel")
-    
-    if r_type == "kunlik":
-        prompt_text = (
-            "⏰ **Vaqtni kiriting (Soat:Daqiqa):**\n"
-            "Masalan: `14:30` (Bugun yoki ertaga shu vaqt kelganda 1 marta eslatib o'chadi)"
-        )
-    else:
-        prompt_text = (
-            "📅 **Kun va vaqtni kiriting (Kun Soat:Daqiqa):**\n"
-            "Masalan: `15 14:30` (Har oyning 15-kuni soat 14:30 da)"
-        )
-        
-    await message.answer(prompt_text, reply_markup=builder.as_markup(), parse_mode="Markdown")
-
-@dp.message(ReminderState.time)
-async def process_time(message: types.Message, state: FSMContext):
-    time_str = message.text.strip()
-    data = await state.get_data()
-    r_type = data['type']
-    text = data['text']
-    user_id = message.from_user.id
-    
-    now = datetime.now()
-    
-    try:
-        if r_type == "kunlik":
-            t = datetime.strptime(time_str, "%H:%M").time()
-            target_time = datetime.combine(now.date(), t)
-            
-            # Agar bugungi belgilangan vaqt o'tib ketgan bo'lsa, ertangi kunga belgilaymiz
-            if target_time <= now:
-                target_time = target_time.replace(day=target_time.day + 1)
-                
-            # 'date' parametri orqali faqat 1 marta ishlaydigan qilib qo'shamiz
-            scheduler.add_job(
-                send_notification,
-                'date',
-                run_date=target_time,
-                args=[user_id, text]
+    if action == "agents":
+        lines = [f"{i}. {a.name} — {a.role}" for i, a in enumerate(AGENTS.values(), start=1)]
+        await callback.message.answer("Tejam 17 ta AI agent:\n\n" + "\n".join(lines))
+    elif action == "audit":
+        await run_agent_and_send(callback.message, "to'liq audit")
+    elif action == "blue":
+        await run_agent_and_send(callback.message, "blue team")
+    elif action == "netsec":
+        await run_agent_and_send(callback.message, "loglarda shubhali IP bormi")
+    elif action == "deps":
+        await run_agent_and_send(callback.message, "kutubxonalarni tekshir")
+    elif action == "pending":
+        items = orch.approvals.list_pending()
+        if not items:
+            await callback.message.answer("Hozir tasdiqlash kutilayotgan amal yo'q.")
+            return
+        for act in items[:5]:
+            await callback.message.answer(
+                f"Tasdiqlash kutilmoqda: {act.title}\n{act.description}\n\n{act.command_preview[:1000]}",
+                reply_markup=get_approval_kb(act.action_id),
             )
-            success_msg = f"✅ **Eslatma saqlandi!**\n📌 {text}\n⏰ {target_time.strftime('%Y-%m-%d %H:%M')} da 1 marta eslatib, keyin o'chadi."
-            
-        else:
-            parts = time_str.split()
-            day = int(parts[0])
-            t = datetime.strptime(parts[1], "%H:%M").time()
-            
-            if not (1 <= day <= 31):
-                raise ValueError("Kun 1-31 oralig'ida bo'lishi kerak")
-                
-            scheduler.add_job(
-                send_notification,
-                'cron',
-                day=day,
-                hour=t.hour,
-                minute=t.minute,
-                args=[user_id, text]
-            )
-            success_msg = f"✅ **Oylik eslatma saqlandi!**\n📌 {text}\n📅 Har oyning {day}-kuni soat {parts[1]} da eslatib turaman."
-            
-        await state.clear()
-        builder = InlineKeyboardBuilder()
-        builder.button(text="🏠 Asosiy menyu", callback_data="cancel")
-        await message.answer(success_msg, reply_markup=builder.as_markup(), parse_mode="Markdown")
-        
-    except Exception as e:
-        err_text = "❌ Format noto'g'ri!\n"
-        if r_type == "kunlik":
-            err_text += "Quyidagicha yozing: `14:30`"
-        else:
-            err_text += "Quyidagicha yozing: `15 14:30`"
-        await message.answer(err_text, parse_mode="Markdown")
 
-async def send_notification(user_id: int, text: str):
-    try:
-        await bot.send_message(
-            chat_id=user_id,
-            text=f"🔔 **ESLATMA!**\n\n👉 **{text}**",
-            parse_mode="Markdown"
-        )
-    except Exception as e:
-        print(f"Xatolik: {e}")
 
-@dp.callback_query(lambda c: c.data == "cancel")
-async def cancel_callback(callback: types.CallbackQuery, state: FSMContext):
-    await state.clear()
-    await callback.message.edit_text(
-        "🤖 **Professional Eslatuvchi Bot**\n\nKerakli turini tanlang:",
-        reply_markup=get_main_menu(),
-        parse_mode="Markdown"
-    )
-    await callback.answer()
+# /ai yozmasdan oddiy o'zbekcha xabar yozsangiz ham ishlaydi
+@dp.message(F.text & ~F.text.startswith("/"))
+async def handle_free_uzbek(message: types.Message):
+    if not is_admin(message.from_user.id if message.from_user else None):
+        return
+    await run_agent_and_send(message, message.text or "")
+
 
 async def main():
-    scheduler.start()
     await bot.delete_webhook(drop_pending_updates=True)
-    print("Professional bot ishga tushdi!")
+    print("Tejam AI Agents boti ishga tushdi!")
     await dp.start_polling(bot)
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     asyncio.run(main())
-    
