@@ -11,3 +11,10 @@ generated_videos/
 
 generated_slides/
 *.pptx
+
+.env
+generated_videos/
+generated_slides/
+*.mp4
+*.mp3
+*.pptx
