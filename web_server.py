@@ -1,4 +1,4 @@
-"""Tejam AI — Orbital Hub bilan Telegram bot va 28 agentni bog'laydigan FastAPI server."""
+"""Tejam AI v3 — FastAPI Live Bridge (29 agent: Video + Canva/Slayd + PayGuard + Gemini + Telegram)."""
 from __future__ import annotations
 
 import os
@@ -13,25 +13,21 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
+from agents.canva_slides import generate_and_send_slides
 from agents.payment_sec import audit_project_payments
 from agents.video_sender import generate_and_send_video
 
 load_dotenv()
 
-app = FastAPI(title="Tejam AI Live Bridge", version="1.0.0")
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app = FastAPI(title="Tejam AI Live Bridge v3", version="3.0.0")
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 
 class CommandRequest(BaseModel):
     prompt: str
     project: str = "Tejam"
     send_to_telegram: bool = True
-    voice: str = "uz-UZ-MadinaNeural"
+    voice: str = "uz-UZ-SardorNeural"
 
 
 async def send_telegram_text(text: str) -> dict:
@@ -56,9 +52,8 @@ async def call_gemini(prompt: str, project: str) -> Optional[str]:
         "contents": [{
             "parts": [{
                 "text": (
-                    f"Sen Tejam AI Studio boshqaruvchisi Maestrosan. Loyiha: {project}. "
-                    f"Foydalanuvchi buyrug'i: {prompt}\n"
-                    f"O'zbekcha (lotin), qisqa, amaliy va tayyor natija yoz."
+                    f"Sen Tejam AI Studio boshqaruvchisi Maestrosan (29 ta agent). Loyiha: {project}. "
+                    f"Foydalanuvchi buyrug'i: {prompt}\nO'zbekcha (lotin), aniq, amaliy va tayyor natija yoz."
                 )
             }]
         }]
@@ -66,8 +61,7 @@ async def call_gemini(prompt: str, project: str) -> Optional[str]:
     try:
         async with httpx.AsyncClient(timeout=45.0) as client:
             r = await client.post(url, json=payload)
-        data = r.json()
-        return data["candidates"][0]["content"]["parts"][0]["text"]
+        return r.json()["candidates"][0]["content"]["parts"][0]["text"]
     except Exception:
         return None
 
@@ -77,7 +71,7 @@ async def index():
     hub = pathlib.Path("orbital_hub.html")
     if hub.exists():
         return FileResponse(hub)
-    return JSONResponse({"status": "running", "message": "orbital_hub.html shu papkada topilmadi"})
+    return JSONResponse({"status": "running", "message": "orbital_hub.html topilmadi"})
 
 
 @app.get("/api/health")
@@ -96,13 +90,22 @@ async def health():
         tts_ok = True
     except Exception:
         tts_ok = False
+    try:
+        import pptx  # type: ignore  # noqa: F401
+
+        slides_ok = True
+    except Exception:
+        slides_ok = False
 
     return {
         "ok": True,
+        "agents": 29,
         "telegram_configured": bool(os.getenv("BOT_TOKEN") and os.getenv("ADMIN_TELEGRAM_ID")),
         "gemini_configured": bool(os.getenv("GEMINI_API_KEY")),
+        "elevenlabs_configured": bool(os.getenv("ELEVENLABS_API_KEY")),
         "ffmpeg_ready": ffmpeg_ok,
         "edge_tts_ready": tts_ok,
+        "slides_ready": slides_ok,
     }
 
 
@@ -111,55 +114,61 @@ async def run_command(req: CommandRequest):
     p = req.prompt.strip()
     low = p.lower()
 
-    # 1. Video yasash va Telegram'ga yuborish
-    if any(k in low for k in ["video", "vd", "reels", "shorts", "reklama", "ovoz"]):
+    # 1. Canva / Slayd / Prezentatsiya (.pptx)
+    if any(k in low for k in ["slayd", "canva", "pptx", "prezentatsiya", "taqdimot", "slide", "powerpoint"]):
         try:
-            res = await generate_and_send_video(prompt=p, project=req.project, voice=req.voice)
+            res = await generate_and_send_slides(prompt=p, project=req.project)
             tg_ok = res["telegram"].get("sent")
             msg = (
-                f"✅ Haqiqiy MP4 video yaratildi ({res['size_kb']} KB) va Telegram'ingizga yuborildi!"
+                f"✅ 5 slaydli .pptx taqdimot yaratildi ({res['size_kb']} KB) va Telegram'ingizga yuborildi!"
                 if tg_ok
-                else f"⚠️ Video yaratildi ({res['video_path']}), lekin Telegram'ga yuborilmadi: {res['telegram'].get('error')}"
+                else f"⚠️ Slayd yaratildi ({res['file_path']}), Telegram xatosi: {res['telegram'].get('error')}"
             )
             return {
                 "ok": True,
-                "kind": "video",
-                "title": f"Real MP4 Video ({req.project})",
-                "filename": pathlib.Path(res["video_path"]).name,
-                "content": f"{msg}\n\nFayl manzili: {res['video_path']}\nOvoz: {req.voice}\nBuyruq: {p}",
+                "kind": "slides",
+                "title": f"CanvaBot Slayd ({req.project})",
+                "filename": pathlib.Path(res["file_path"]).name,
+                "content": f"{msg}\n\nFayl: {res['file_path']}",
                 "telegram": res["telegram"],
             }
         except Exception as e:
             return JSONResponse(status_code=500, content={"ok": False, "error": str(e)})
 
-    # 2. Karta to'lov xavfsizligi auditi
+    # 2. PRO Video (4 kadr Ken Burns + ElevenLabs/TTS + Telegram)
+    if any(k in low for k in ["video", "vd", "reels", "shorts", "reklama", "ovoz", "kino"]):
+        try:
+            res = await generate_and_send_video(prompt=p, project=req.project, voice=req.voice)
+            tg_ok = res["telegram"].get("sent")
+            msg = (
+                f"✅ PRO MP4 video yaratildi ({res['size_kb']} KB • {res.get('voice_engine')}) va Telegram'ingizga yuborildi!"
+                if tg_ok
+                else f"⚠️ Video yaratildi ({res['video_path']}), Telegram xatosi: {res['telegram'].get('error')}"
+            )
+            return {
+                "ok": True,
+                "kind": "video",
+                "title": f"PRO Video ({req.project})",
+                "filename": pathlib.Path(res["video_path"]).name,
+                "content": f"{msg}\n\nFayl: {res['video_path']}\nOvoz: {res.get('voice_engine')}",
+                "telegram": res["telegram"],
+            }
+        except Exception as e:
+            return JSONResponse(status_code=500, content={"ok": False, "error": str(e)})
+
+    # 3. Karta to'lov xavfsizligi
     if any(k in low for k in ["payme", "click", "uzum", "karta", "to'lov", "tolov", "xavfsiz", "audit"]):
         audit = audit_project_payments(".")
         report = (
             f"{audit['summary']}\n\n"
             + ("Ogohlantirishlar:\n" + "\n".join(f"- {x}" for x in audit["findings"]) if audit["findings"] else "Topilgan zaif izlar: 0")
-            + "\n\nMajburiy checklist:\n"
-            + "\n".join(f"• {c}" for c in audit["checklist"])
+            + "\n\nMajburiy checklist:\n" + "\n".join(f"• {c}" for c in audit["checklist"])
         )
         tg = await send_telegram_text(f"💳 PayGuard Audit ({req.project}):\n\n{report}") if req.send_to_telegram else {"sent": False}
-        return {
-            "ok": True,
-            "kind": "payment",
-            "title": f"PayGuard Real Audit ({req.project})",
-            "filename": "payment_audit.txt",
-            "content": report,
-            "telegram": tg,
-        }
+        return {"ok": True, "kind": "payment", "title": f"PayGuard Audit ({req.project})", "filename": "payment_audit.txt", "content": report, "telegram": tg}
 
-    # 3. Har qanday boshqa buyruq -> Live Gemini API + Telegram'ga nusxa
+    # 4. General -> Live Gemini + Telegram
     ai_text = await call_gemini(p, req.project)
-    content = ai_text or f"Buyruq qabul qilindi ({req.project}): {p}\n(.env da GEMINI_API_KEY bo'lsa jonli AI javobi chiqadi.)"
+    content = ai_text or f"Buyruq qabul qilindi ({req.project}): {p}"
     tg = await send_telegram_text(f"🤖 Maestro ({req.project}):\n\n{content}") if req.send_to_telegram else {"sent": False}
-    return {
-        "ok": True,
-        "kind": "general",
-        "title": f"Maestro Live ({req.project})",
-        "filename": f"{req.project.lower().replace(' ', '_')}_result.md",
-        "content": content,
-        "telegram": tg,
-    }
+    return {"ok": True, "kind": "general", "title": f"Maestro Live ({req.project})", "filename": f"{req.project.lower().replace(' ', '_')}_result.md", "content": content, "telegram": tg}

@@ -508,7 +508,7 @@
   <div class="pill-group">
     <div class="brand">
       <div class="brand-dot" id="live-dot"></div>
-      <span>TEJAM AI • 28 AGENT</span>
+      <span>TEJAM AI • 29 AGENT</span>
     </div>
     <select id="project-select" class="proj-select" aria-label="Loyiha tanlash">
       <option value="Tejam">Tejam (Asosiy)</option>
@@ -531,7 +531,7 @@
       🔄 Avto: ON
     </button>
     <button class="hud-btn" id="btn-view" onclick="toggleDensity()">
-      👁 28 ta
+      👁 29 ta
     </button>
     <button class="hud-btn" onclick="openApiModal()" title="API / Ulanish sozlamalari">
       ⚙️
@@ -644,6 +644,7 @@
 <!-- Bottom Voice + Text Command Dock -->
 <div class="bottom-dock">
   <div class="quick-chips">
+    <button class="q-chip" onclick="sendPreset('Tejam uchun 5 slaydli Canva taqdimot (.pptx) yaratib botga yubor')">📊 Canva Slayd (.pptx)</button>
     <button class="q-chip" onclick="sendPreset('Tejam uchun 10 ta o\'zbekcha reklama Reels ssenariysi yarat')">🎬 10 ta reklama video</button>
     <button class="q-chip" onclick="sendPreset('Payme va Click karta to\'lov xavfsizligini tekshir va kod yoz')">💳 Payme xavfsizlik</button>
     <button class="q-chip" onclick="sendPreset('8D animatsiyali zamonaviy landing sayt HTML kodi yarat')">🌐 8D sayt generate</button>
@@ -724,6 +725,7 @@ const AGENTS = [
   { id: "supabase_db",        name: "SupaDB",     fullName: "Supabase / DB (RLS)",    dept: "security", ring: 2, angle: 46,   color: "#06b6d4", eye: "#cffafe", lead: false, file: "agents/supabase_db.py", role: "PostgreSQL migratsiyalar va RLS policy auditi." },
   { id: "frontend_ui",        name: "PixelUI",    fullName: "Frontend & UI",          dept: "design",   ring: 2, angle: 68,   color: "#818cf8", eye: "#e0e7ff", lead: false, file: "agents/frontend_ui.py", role: "Viewport, alt teglar va XSS xavfsizligi." },
   { id: "speed_optimizer",    name: "Turbo",      fullName: "Speed Optimizer",        dept: "design",   ring: 2, angle: 90,   color: "#a78bfa", eye: "#ede9fe", lead: false, file: "agents/speed_optimizer.py", role: "Lazy-load, kesh va og'ir rasmlarni optimizatsiya qiladi." },
+  { id: "canva_slides",       name: "CanvaBot",   fullName: "Canva & Slayd (.pptx)", dept: "design",   ring: 2, angle: 124,  color: "#f472b6", eye: "#fce7f3", lead: false, file: "agents/canva_slides.py", role: "16:9 zamonaviy slayd, taqdimot (.pptx) va reklama banerlarini yaratib Telegramga yuboradi." },
   { id: "playstore_compliance",name: "PlayGuard", fullName: "Play Market & PWA",      dept: "design",   ring: 2, angle: 112,  color: "#c084fc", eye: "#f3e8ff", lead: false, file: "agents/playstore_compliance.py", role: "PWA manifest, Privacy Policy va Google Play talablarini tekshiradi." },
   { id: "media_assets",       name: "MediaBot",   fullName: "Media & Asset",          dept: "video",    ring: 2, angle: 134,  color: "#fb923c", eye: "#ffedd5", lead: false, file: "agents/media_assets.py", role: "Rasmlarni WebP ga siqish va loyiha papkalariga joylash." },
   { id: "video_tts",          name: "MadinaTTS",  fullName: "O'zbekcha TTS Ovoz",     dept: "video",    ring: 2, angle: 155,  color: "#f59e0b", eye: "#fef3c7", lead: false, file: "agents/video_pipeline.py", role: "Tabiiy o'zbekcha Madina/Sardor Neural ovoz sintezatori." },
@@ -1198,7 +1200,7 @@ function toggleAutoChatter() {
 
 function toggleDensity() {
   state.compact = !state.compact;
-  document.getElementById("btn-view").textContent = state.compact ? "👁 12 ta" : "👁 28 ta";
+  document.getElementById("btn-view").textContent = state.compact ? "👁 12 ta" : "👁 29 ta";
   renderScene();
 }
 
